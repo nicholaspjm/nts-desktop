@@ -7,7 +7,17 @@ on:
   push:
     tags:
       - "v*.*.*"
-  workflow_dispatch: {}
+  # Run by hand, this builds and checks everything without publishing it.
+  workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: Mac to build on. The Intel pool helps when the other is full.
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15
+          - macos-15-intel
 
 jobs:
   build:
@@ -18,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: ${{ inputs.mac_runner || 'macos-latest' }}
             args: --mac
             artifact: mac
           - os: windows-latest
