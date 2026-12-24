@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import type { ShowInfo } from "~/app/show"
+import { type SoundcloudPlayer, soundcloudPlayer } from "./lib/embeds"
 import { PendingSeek, type SeekRequest } from "./lib/seek"
 
 import css from "./mixcloud.module.css"
@@ -14,15 +15,6 @@ type Props = {
 	onLoad: (dur: number) => void
 	seek: SeekRequest | null
 	volume?: number
-}
-
-type SCWidget = {
-	getPosition(callback: (pos: number) => void): void
-	getDuration(callback: (dur: number) => void): void
-	seekTo(pos: number): void
-	play(): void
-	pause(): void
-	setVolume(volume: number): void
 }
 
 // A drag fires onChange on every input event, so one drag is dozens of requests
@@ -45,7 +37,7 @@ export function Soundcloud(props: Props) {
 	} = props
 
 	const ref = useRef<HTMLIFrameElement | null>(null)
-	const widget = useRef<SCWidget | null>(null)
+	const widget = useRef<SoundcloudPlayer | null>(null)
 
 	// Whether the app wants sound, as opposed to whether the widget happens to be
 	// ready. The READY handler is bound once, so it cannot read `playing`
@@ -70,21 +62,17 @@ export function Soundcloud(props: Props) {
 				return
 			}
 
-			// @ts-expect-error
-			const Events = SC.Widget.Events
-
-			// @ts-expect-error
-			const w = SC.Widget(ref.current)
-			w.bind(Events.PLAY, function () {
+			const w = soundcloudPlayer(ref.current)
+			w.on("play", function () {
 				const to = pending.current.start()
 				if (to !== null) {
 					w.seekTo(to * 1000)
 				}
 				onPlay()
 			})
-			w.bind(Events.PAUSE, onStop)
-			w.bind(Events.FINISH, onEnd)
-			w.bind(Events.PLAY_PROGRESS, function (evt: { currentPosition: number }) {
+			w.on("pause", onStop)
+			w.on("finish", onEnd)
+			w.on("playProgress", function (evt: { currentPosition: number }) {
 				const position = evt.currentPosition / 1000
 				const early = pending.current.waiting
 				if (!pending.current.trust(position)) {
@@ -95,7 +83,7 @@ export function Soundcloud(props: Props) {
 				}
 				onProgress(Math.round(position))
 			})
-			w.bind(Events.READY, function () {
+			w.on("ready", function () {
 				w.getDuration(function (duration: number) {
 					onLoad(duration / 1000)
 				})
@@ -113,20 +101,7 @@ export function Soundcloud(props: Props) {
 				widget.current = w
 			})
 
-			return function () {
-				// Unbinding reaches into the iframe, which React has often already
-				// removed by this point when the show is changing. A throw here is
-				// during unmount, where it takes the tree down with it.
-				try {
-					w.unbind(Events.PLAY)
-					w.unbind(Events.PAUSE)
-					w.unbind(Events.FINISH)
-					w.unbind(Events.PLAY_PROGRESS)
-					w.unbind(Events.READY)
-				} catch {
-					// Already gone, which is the outcome this wanted anyway.
-				}
-			}
+			return w.close
 		},
 		[show, onStop, onEnd, onLoad, onPlay, onProgress],
 	)

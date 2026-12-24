@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 
 import css from "./help.module.css"
+import { MOMENT_KEYS } from "./views/settings"
 
 type Props = {
 	hide: boolean
@@ -26,6 +27,9 @@ const TIPS = [
 	"Paste an nts.live show link into Search to open it.",
 	"Follow a show from its All episodes page to be told when it comes on air.",
 	"The heart on an episode saves it. The list beside it lines it up to play next.",
+	`${MOMENT_KEYS} saves the moment while you are in another app.`,
+	"Tuned in late? From the start plays a repeat from the top.",
+	"The loop in the bar keeps going: when a recording ends, a similar one plays.",
 	"The next and previous keys on a keyboard skip 30 seconds in a recording.",
 	"Closing the window keeps the radio playing. Open the app again to bring it back.",
 ]

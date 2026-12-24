@@ -171,7 +171,7 @@ async function get(path: string, signal?: AbortSignal) {
 	return response.json()
 }
 
-async function remembered(path: string, signal: AbortSignal) {
+async function remembered(path: string, signal?: AbortSignal) {
 	const known = answers.get(path)
 	if (known) {
 		return known
@@ -345,27 +345,27 @@ export function useShowPage(alias: string): {
 	return { ...state, episodes: usePaged(load, PAGE, `show ${alias}`) }
 }
 
+/** Episodes NTS thinks are like this one. */
+export async function similarTo(url: string, signal?: AbortSignal): Promise<Tile[]> {
+	const path = url.replace(SITE, "")
+	if (!path.startsWith("/shows/")) {
+		return []
+	}
+	const body = await remembered(`${path}/similar`, signal)
+	return (body.results ?? [])
+		.map(fromResult)
+		.filter(present)
+		.filter((t: Tile) => t.url !== url)
+}
+
 export function useSimilar(url: string): Tile[] {
 	const [tiles, setTiles] = useState<Tile[]>([])
 
 	useEffect(
 		function () {
 			setTiles([])
-			const path = url.replace(SITE, "")
-			if (!path.startsWith("/shows/")) {
-				return
-			}
 			const controller = new AbortController()
-			remembered(`${path}/similar`, controller.signal).then(
-				(body) =>
-					setTiles(
-						(body.results ?? [])
-							.map(fromResult)
-							.filter(present)
-							.filter((t: Tile) => t.url !== url),
-					),
-				() => {},
-			)
+			similarTo(url, controller.signal).then(setTiles, () => {})
 			return () => controller.abort()
 		},
 		[url],

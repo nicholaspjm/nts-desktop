@@ -6,11 +6,13 @@ import {
 	type IpcMainEvent,
 	type IpcMainInvokeEvent,
 	Menu,
+	type MenuItemConstructorOptions,
 	type NativeImage,
 	Notification,
 	Tray,
 	app,
 	dialog,
+	globalShortcut,
 	ipcMain,
 	nativeImage,
 	shell,
@@ -19,6 +21,7 @@ import {
 import serve from "electron-serve"
 
 import type { Library } from "~/lib/library"
+import { type Command, MOMENT_KEY, type Transport } from "~/lib/transport"
 import type { ProblemArea, UsageEvent } from "~/lib/usage"
 import { serialise } from "./atomic"
 import { type CastDevice, CastDiscovery, type CastMedia, CastSession } from "./cast"
@@ -34,6 +37,7 @@ import * as library from "./library"
 import * as preferences from "./preferences"
 import { show } from "./show"
 import { probeStream } from "./stream-probe"
+import { playbackItems } from "./tray-menu"
 import * as updates from "./updates"
 import * as usage from "./usage"
 import * as windowState from "./window-state"
@@ -73,6 +77,15 @@ export class NTSApplication {
 	private crashes = 0
 	private lastCrash = 0
 	private normalBounds: Electron.Rectangle | null = null
+	private transport: Transport = {
+		playing: false,
+		title: "",
+		channel: null,
+		saveable: false,
+		onAir: ["", ""],
+	}
+	private momentKey = false
+	private momentKeyTaken = false
 
 	constructor(production: boolean) {
 		this.window = makeWindow()
@@ -115,6 +128,20 @@ export class NTSApplication {
 
 		ipcMain.on("explore", () => this.openExplore())
 		ipcMain.on("playing", this.handlePlaying.bind(this))
+		ipcMain.on("transport", (_evt: IpcMainEvent, transport: Transport) => {
+			this.transport = transport
+			this.syncMomentKey()
+		})
+		// The interface says so itself when it can be seen.
+		ipcMain.on("moment-saved", (_evt: IpcMainEvent, title: string) => {
+			if (!this.window.isFocused()) {
+				new Notification({
+					title: "Saved to Moments",
+					body: title,
+					silent: true,
+				}).show()
+			}
+		})
 		ipcMain.on(
 			"preferences",
 			(_evt: IpcMainEvent, prefs: preferences.Preferences) => {
@@ -450,6 +477,7 @@ export class NTSApplication {
 			counts: prefs.counts && prefs.noticeSeen,
 			detailed: prefs.usage === "yes",
 		})
+		this.momentKey = prefs.momentKey
 		updates.start(prefs.autoUpdate, (state) => this.send("update", state))
 
 		await this.loadClient()
@@ -465,11 +493,42 @@ export class NTSApplication {
 	/** Puts a changed setting into effect in this half of the app. */
 	applyPreferences(prefs: preferences.Preferences) {
 		updates.setAutomatic(prefs.autoUpdate)
+		this.momentKey = prefs.momentKey
+		this.syncMomentKey()
 		usage.setCounting(prefs.counts && prefs.noticeSeen)
 		usage.setDetailed(prefs.usage === "yes")
 		if (this.isOpen()) {
 			void usage.active()
 		}
+	}
+
+	/**
+	 * Holds the shortcut only while something is playing.
+	 *
+	 * It is taken from every other app for as long as it is held, so it is let go
+	 * of as soon as there is no moment to save.
+	 */
+	private syncMomentKey(): void {
+		const wanted = this.momentKey && this.transport.playing
+		if (wanted === globalShortcut.isRegistered(MOMENT_KEY)) {
+			return
+		}
+		if (!wanted) {
+			globalShortcut.unregister(MOMENT_KEY)
+			return
+		}
+		const got = globalShortcut.register(MOMENT_KEY, () =>
+			this.run("save-moment-key"),
+		)
+		if (!got && !this.momentKeyTaken) {
+			this.momentKeyTaken = true
+			diagnostics.record("shortcut unavailable", "another app is using it")
+		}
+	}
+
+	/** Asks the interface to do something, since it is what does the playing. */
+	private run(command: Command): void {
+		this.send("command", command)
 	}
 
 	async loadClient() {
@@ -635,8 +694,10 @@ export class NTSApplication {
 	}
 
 	async openMenu() {
-		this.close()
-		const menu = await makeMenu(this)
+		const menu = await makeMenu(
+			this,
+			playbackItems(this.transport, this.momentKey, (command) => this.run(command)),
+		)
 		this.tray.popUpContextMenu(menu)
 	}
 
@@ -905,10 +966,14 @@ function makeTray(): Tray {
 	return tray
 }
 
-async function makeMenu(application: NTSApplication): Promise<Menu> {
+async function makeMenu(
+	application: NTSApplication,
+	playback: MenuItemConstructorOptions[],
+): Promise<Menu> {
 	const h = await history.read()
 
 	return Menu.buildFromTemplate([
+		...playback,
 		{
 			label: "About NTS Desktop",
 			click: () => application.openAbout(),

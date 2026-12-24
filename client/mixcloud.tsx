@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { ShowInfo } from "~/app/show"
+import { type MixcloudPlayer, mixcloudPlayer } from "./lib/embeds"
 import { PendingSeek, type SeekRequest } from "./lib/seek"
-import { reportProblem } from "./lib/usage"
 
 import css from "./mixcloud.module.css"
 
@@ -37,7 +37,7 @@ export function Mixcloud(props: Props) {
 	} = props
 
 	const ref = useRef<HTMLIFrameElement | null>(null)
-	const [widget, setWidget] = useState<Mixcloud.PlayerWidget | null>(null)
+	const [widget, setWidget] = useState<MixcloudPlayer | null>(null)
 
 	const pending = useRef(new PendingSeek())
 	const level = useRef(volume)
@@ -49,28 +49,24 @@ export function Mixcloud(props: Props) {
 				return
 			}
 
-			// @ts-expect-error
-			const w = window.Mixcloud.PlayerWidget(ref.current) as Mixcloud.PlayerWidget
+			const w = mixcloudPlayer(ref.current)
 
 			let cancelled = false
-			let bound = false
 			let known = false
 
 			// The widget answers 0 until it has loaded the audio, so one question at
 			// the start leaves the show with no length and the bar with nothing to
 			// scrub. It is asked again on progress until there is a real answer.
 			function measure() {
-				w.getDuration()
-					.then(function (duration) {
-						// Switching shows builds a new widget while this is still out, and
-						// a late answer would give the new show the old one's length.
-						if (cancelled || known || !(duration > 0)) {
-							return
-						}
-						known = true
-						onLoad(duration)
-					})
-					.catch(() => {})
+				w.getDuration().then(function (duration) {
+					// Switching shows builds a new widget while this is still out, and
+					// a late answer would give the new show the old one's length.
+					if (cancelled || known || !(duration > 0)) {
+						return
+					}
+					known = true
+					onLoad(duration)
+				})
 			}
 
 			function progress(pos: number) {
@@ -97,43 +93,20 @@ export function Mixcloud(props: Props) {
 				onPlay()
 			}
 
-			w.ready
-				.then(function () {
-					// The effect may have been torn down while the widget was still
-					// getting ready, in which case binding now would leave listeners
-					// behind with nothing to remove them.
-					if (cancelled) {
-						return
-					}
-					w.events.play.on(start)
-					w.events.pause.on(onStop)
-					w.events.ended.on(onEnd)
-					w.events.progress.on(progress)
-					bound = true
+			w.on("play", start)
+			w.on("pause", onStop)
+			w.on("ended", onEnd)
+			w.on("progress", progress)
+			w.ready.then(function () {
+				if (!cancelled) {
 					measure()
 					setWidget(w)
-				})
-				.catch(function (err) {
-					console.error(err)
-					reportProblem("recording", err)
-				})
+				}
+			})
 
-			// There was no cleanup here at all, so every run of this effect added
-			// four more listeners to the same iframe and removed none. Switching
-			// shows, or anything else that re-ran it, accumulated them.
 			return function () {
 				cancelled = true
-				if (!bound) {
-					return
-				}
-				try {
-					w.events.play.off(start)
-					w.events.pause.off(onStop)
-					w.events.ended.off(onEnd)
-					w.events.progress.off(progress)
-				} catch {
-					// The iframe can be gone already, which is the case this is for.
-				}
+				w.close()
 			}
 		},
 		[show, onLoad, onPlay, onStop, onEnd, onProgress],

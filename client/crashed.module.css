@@ -1,0 +1,35 @@
+.crashed {
+	position: fixed;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 16px;
+	padding: 24px;
+	text-align: center;
+	color: var(--nts-text);
+	/* There is no title bar left to move the window by. */
+	-webkit-app-region: drag;
+}
+
+.crashed p {
+	margin: 0;
+}
+
+.crashed button {
+	appearance: none;
+	font: inherit;
+	font-size: 13px;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	border: 1px solid var(--nts-line);
+	background: none;
+	color: var(--nts-text);
+	padding: 8px 16px;
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+}
+
+.crashed button:hover {
+	border-color: var(--nts-text-faint);
+}

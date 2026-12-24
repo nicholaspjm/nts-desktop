@@ -76,7 +76,8 @@ Screens: `home`, `schedule`, `explore`, `mixtapes`, `episode`, `show`,
 `mini-player`.
 
 Settings: `live-delivery`, `mixtape-format`, `output-device` (only whether it is
-the default), `follow-alert`, `auto-update`, `play-on-open`, `open-at-login`.
+the default), `follow-alert`, `auto-update`, `play-on-open`, `open-at-login`,
+`keep-going`, `moment-key`.
 
 Features: `play-live`, `play-mixtape`, `play-recording`, `seek`, `skip`,
 `volume`, `mute`, `mini-player`, `sleep-timer`, `cast`, `output-device`,
@@ -84,7 +85,8 @@ Features: `play-live`, `play-mixtape`, `play-recording`, `seek`, `skip`,
 `search`, `filter`, `tag`, `favourite`, `follow`, `follow-alert`, `resume`,
 `moment-save`, `moment-open`, `similar`, `show-page`, `collection`, `queue-add`,
 `queue-play`, `open-at-login`, `shortcut`, `media-key`,
-`tray`, `report-bug`, `history-clear`, `update-install`.
+`tray`, `report-bug`, `history-clear`, `update-install`, `play-from-start`,
+`keep-going`.
 
 `time`, `hour` and `weekday` are when something ended, for anything with a length.
 Listening is reported every ten minutes while it lasts, and time the computer

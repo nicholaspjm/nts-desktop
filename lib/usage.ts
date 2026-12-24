@@ -96,5 +96,7 @@ export function settingsOf(prefs: Preferences): Record<string, string> {
 		"follow-alert": onOff(prefs.followAlerts),
 		"auto-update": onOff(prefs.autoUpdate),
 		"play-on-open": onOff(prefs.playOnOpen),
+		"keep-going": onOff(prefs.keepGoing),
+		"moment-key": onOff(prefs.momentKey),
 	}
 }

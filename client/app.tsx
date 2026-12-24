@@ -13,6 +13,7 @@ import "./global.css"
 import { isQueued, placeIn } from "~/lib/library"
 import { hlsStreams, streams } from "~/lib/stream"
 import type { Tag } from "~/lib/tags"
+import type { Command, Transport } from "~/lib/transport"
 
 import { electron } from "./electron"
 import {
@@ -23,9 +24,11 @@ import {
 	useCastState,
 } from "./lib/cast"
 import { useHistory, useMediaKeys, useSleepTimer, useUpdate } from "./lib/controls"
+import { useDelivery } from "./lib/delivery"
 import { showAlias } from "./lib/episodes"
 import { type ExploreFilters, useExplore, useTaxonomy } from "./lib/explore"
 import { useFollowAlerts } from "./lib/follow"
+import { useGiveUp } from "./lib/give-up"
 import { useLibrary } from "./lib/library"
 import { useLiveInfo } from "./lib/live"
 import { useMixtapes } from "./lib/mixtapes"
@@ -190,9 +193,10 @@ export function NTS() {
 	)
 
 	const queue = useQueue(
-		{ active, recorded, run: recording?.run ?? 0, playing },
+		{ active, recorded, run: recording?.run ?? 0, playing, audible },
 		lookUp,
 		playShow,
+		preferences.keepGoing,
 	)
 	useRememberPlace(recording)
 
@@ -206,6 +210,12 @@ export function NTS() {
 		},
 		[ending, onEnd],
 	)
+
+	useGiveUp(recording, playback.recordingWanted, isOffline, function () {
+		notify({ message: "That recording would not play", type: "error" })
+		queue.failed()
+		playback.onFail()
+	})
 
 	const openEpisode = useCallback(function (url: string) {
 		electron.send("open-url", url)
@@ -246,6 +256,23 @@ export function NTS() {
 		[active, mix.data],
 	)
 
+	// Deliberately not persisted. Reopening the app and having it silently seize
+	// a speaker in another room would be a surprise, and remembering the choice
+	// would also mean running device discovery at every launch.
+	const [castTarget, setCastTarget] = useState<string | null>(null)
+
+	// "Armed" is a device having been chosen; "casting" is a device actually
+	// holding the stream. They are not the same, and conflating them made every
+	// indicator claim a cast was happening when nothing had been handed over.
+	const armed = castTarget !== null
+
+	const delivery = useDelivery(
+		channel,
+		preferences.liveDelivery,
+		playback.stream,
+		isOffline || armed,
+	)
+
 	// The URL handed to the single <Player>. Switching this reconnects.
 	const src = useMemo(
 		function () {
@@ -255,9 +282,7 @@ export function NTS() {
 			if (active.kind === "channel") {
 				// HLS by default: it buffers tens of seconds instead of two, which is
 				// what keeps a network stutter from being audible.
-				return preferences.liveDelivery === "direct"
-					? streams[active.id]
-					: hlsStreams[active.id]
+				return delivery === "direct" ? streams[active.id] : hlsStreams[active.id]
 			}
 			if (!mixtape) {
 				return null
@@ -268,7 +293,7 @@ export function NTS() {
 			}
 			return mixtape.stream
 		},
-		[active, mixtape, preferences.mixtapeFormat, preferences.liveDelivery],
+		[active, mixtape, preferences.mixtapeFormat, delivery],
 	)
 
 	const setVolume = useCallback(
@@ -556,15 +581,6 @@ export function NTS() {
 	} = useCastDevices()
 	const castState = useCastState()
 
-	// Deliberately not persisted. Reopening the app and having it silently seize
-	// a speaker in another room would be a surprise, and remembering the choice
-	// would also mean running device discovery at every launch.
-	const [castTarget, setCastTarget] = useState<string | null>(null)
-
-	// "Armed" is a device having been chosen; "casting" is a device actually
-	// holding the stream. They are not the same, and conflating them made every
-	// indicator claim a cast was happening when nothing had been handed over.
-	const armed = castTarget !== null
 	const casting = armed && castState.device !== null
 
 	// While a device is playing, the local element is idle by design, so its
@@ -695,34 +711,69 @@ export function NTS() {
 		now,
 	)
 
+	// Holding a key down repeats it, and that is still one moment.
+	const savedAt = useRef(0)
 	const saveMoment = useCallback(
 		function () {
+			if (Date.now() - savedAt.current < 1000) {
+				return
+			}
 			const moment = momentFrom({
 				now,
 				active,
 				recording: loadedShow,
 				position,
 				live: live.data,
-				delivery: preferences.liveDelivery,
+				delivery,
 			})
 			if (!moment) {
 				return
 			}
+			savedAt.current = Date.now()
 			updateLibrary((lib) => ({ ...lib, moments: [moment, ...lib.moments] }))
+			electron.send("moment-saved", moment.title)
 			used("moment-save")
 			notify({ message: "Saved to Moments, in Library" })
 		},
-		[
-			now,
-			active,
-			loadedShow,
-			position,
-			live.data,
-			preferences.liveDelivery,
-			updateLibrary,
-		],
+		[now, active, loadedShow, position, live.data, delivery, updateLibrary],
 	)
 	useKeydown("s", saveMoment, [saveMoment])
+
+	// The tray menu, and the shortcut that works from other apps.
+	const saveable = active !== null || loadedShow !== null
+	const onAir1 = live.data?.channel1.now.name ?? ""
+	const onAir2 = live.data?.channel2.now.name ?? ""
+	useEffect(
+		function () {
+			const transport: Transport = {
+				playing,
+				title: now.title,
+				channel,
+				saveable,
+				onAir: [onAir1, onAir2],
+			}
+			electron.send("transport", transport)
+		},
+		[playing, now.title, channel, saveable, onAir1, onAir2],
+	)
+	useEvent(
+		"command",
+		function (command: Command) {
+			if (command === "toggle") {
+				toggle()
+			} else if (command === "channel-1") {
+				play({ kind: "channel", id: 1 })
+			} else if (command === "channel-2") {
+				play({ kind: "channel", id: 2 })
+			} else {
+				if (command === "save-moment-key") {
+					used("shortcut")
+				}
+				saveMoment()
+			}
+		},
+		[toggle, play, saveMoment],
+	)
 
 	// Held in a ref so a show change does not restart the cast. Re-issuing LOAD
 	// is the only way to update what the device displays, and it interrupts the
@@ -946,6 +997,10 @@ export function NTS() {
 								live={live.data}
 								source={active}
 								onPlay={play}
+								onFromStart={function (url) {
+									used("play-from-start")
+									void playFrom(url, 0)
+								}}
 								onStop={stop}
 								onOpenNTS={openOnNTS}
 								onShow={openShowPage}
@@ -1123,7 +1178,15 @@ export function NTS() {
 					onMute={toggleMute}
 					sleep={sleep}
 					onExpand={openFullScreen}
-					onMoment={active || loadedShow ? saveMoment : null}
+					onMoment={saveable ? saveMoment : null}
+					keepGoing={
+						loadedShow
+							? {
+									on: preferences.keepGoing,
+									toggle: () => setPreference({ keepGoing: !preferences.keepGoing }),
+								}
+							: null
+					}
 					onNext={
 						library.queue.length > 0
 							? function () {

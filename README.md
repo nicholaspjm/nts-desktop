@@ -122,11 +122,13 @@ watchdog notices by watching playback position rather than waiting for an error,
 reconnects with a backoff, and resets the moment audio returns. HLS is the
 default because it buffers around a minute against the direct stream's two
 seconds, so a stutter has to last a long time to be audible. Both are the same
-256kbps audio. Playback continues at full quality while minimised.
+256kbps audio, from different addresses, so if one is silent for a minute the other
+is tried. Playback continues at full quality while minimised.
 
 **Listening**
 
 - Both live channels, with artwork, times, location, description and tags
+- From the start: tune in late to a repeat and play it from the top
 - All Infinite Mixtapes, with AAC where NTS publishes it
 - The full 18 slot schedule for both channels. Click a show to open it, and play
   it if it is a repeat
@@ -145,6 +147,7 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
   the app at all. See `app/frame-audio.ts`
 - A mini player, the small window this project started as, from the button next
   to the menu or by pressing N
+- The tray or menu bar icon plays, stops, changes channel and saves the moment
 - Keyboard throughout: space plays, 1 and 2 pick a channel, M mutes, F fills the
   screen, S saves the moment, Escape backs out, and + and - or the arrows set the
   volume
@@ -165,9 +168,12 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
 - Follow a show to be told when it comes on air, and to see its new episodes on
   the front page
 - Save episodes, and line up recordings to play one after another
+- Keep going: the loop in the bar plays a similar show when a recording ends. Off
+  until you turn it on
 - Recordings pick up where you left them
 - Moments: press S during anything good, and the show and time are kept so you
-  can find it again
+  can find it again. Ctrl+Alt+Shift+M (Cmd+Option+Shift+M on a Mac) does the same
+  from any other app
 
 All of it is stored on your computer. There is no account and nothing is synced.
 

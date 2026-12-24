@@ -26,6 +26,8 @@ export type ShowInfo = {
 	episodeAlias: string
 	// The episode on nts.live, or empty if the slot does not name one.
 	url: string
+	// Whether there is a recording already, which there is for most repeats.
+	recorded: boolean
 }
 
 export type Info = {
@@ -131,6 +133,7 @@ type ShowData = {
 			media?: {
 				background_large?: string
 			}
+			audio_sources?: unknown[]
 		}
 	}
 }
@@ -164,6 +167,7 @@ function simplify(data: ShowData): ShowInfo {
 		moods: tags(details?.moods),
 		showAlias: details?.show_alias ?? "",
 		episodeAlias: details?.episode_alias ?? "",
+		recorded: (details?.audio_sources?.length ?? 0) > 0,
 		starts: new Date(data.start_timestamp),
 		ends: new Date(data.end_timestamp),
 	}

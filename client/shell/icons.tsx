@@ -43,6 +43,12 @@ export const Bookmark = () => (
 	</Icon>
 )
 
+export const KeepGoing = () => (
+	<Icon>
+		<path d="M8 8C6.6 6 5.5 5 4.2 5a3 3 0 0 0 0 6C5.5 11 6.6 10 8 8s2.5-3 3.8-3a3 3 0 0 1 0 6C10.5 11 9.4 10 8 8z" />
+	</Icon>
+)
+
 export const Next = () => (
 	<Icon>
 		<path d="M4 3.5 10.5 8 4 12.5z" fill="currentColor" />

@@ -25,6 +25,10 @@ export const world = {
 	sent: [] as { name: string; args: any[] }[],
 	listeners: new Map<string, Set<Handler>>(),
 	replies: {} as Record<string, (...args: any[]) => any>,
+	// The buffered stream's own address, which can be down by itself.
+	hlsUp: true,
+	// Players that load but never play, as for a deleted recording.
+	deadPlayers: false,
 	hls: [] as FakeHls[],
 	widgets: [] as FakeWidget[],
 	media: new WeakMap<HTMLMediaElement, MediaState>(),
@@ -100,7 +104,7 @@ export class FakeHls {
 		if (this.destroyed || !this.element || !this.loading) {
 			return
 		}
-		if (!world.up) {
+		if (!world.up || !world.hlsUp) {
 			this.loading = false
 			this.emit("error", { fatal: true, type: "network" })
 			return
@@ -138,8 +142,8 @@ export class FakeWidget {
 	on(name: string, fn: Handler) {
 		this.events[name] = [...(this.events[name] ?? []), fn]
 	}
-	off(name: string, fn?: Handler) {
-		this.events[name] = fn ? (this.events[name] ?? []).filter((f) => f !== fn) : []
+	close() {
+		this.events = {}
 	}
 	emit(name: string, value?: unknown) {
 		for (const fn of [...(this.events[name] ?? [])]) {
@@ -147,6 +151,9 @@ export class FakeWidget {
 		}
 	}
 	play() {
+		if (world.deadPlayers) {
+			return
+		}
 		// A Mixcloud player that has finished stays finished.
 		if (this.kind === "mixcloud" && this.position >= this.duration) {
 			this.emit("end")
@@ -184,7 +191,7 @@ export class FakeWidget {
 	}
 }
 
-function soundcloud(frame: HTMLIFrameElement) {
+export function soundcloud(frame: HTMLIFrameElement) {
 	const existing = world.widgets.find((w) => w.frame === frame)
 	const w = existing ?? new FakeWidget("soundcloud", frame)
 	if (!existing) {
@@ -194,36 +201,23 @@ function soundcloud(frame: HTMLIFrameElement) {
 		}, 1000)
 	}
 	return {
-		bind: (name: string, fn: Handler) =>
-			w.on(
-				name,
-				name === "progress" ? (pos) => fn({ currentPosition: pos * 1000 }) : fn,
-			),
-		unbind: (name: string) => w.off(name),
+		on: (name: string, fn: Handler) =>
+			name === "playProgress"
+				? w.on("progress", (pos) => fn({ currentPosition: pos * 1000 }))
+				: w.on(name === "finish" ? "end" : name, fn),
 		getDuration: (fn: Handler) => fn(w.duration * 1000),
-		getPosition: (fn: Handler) => fn(w.position * 1000),
 		seekTo: (ms: number) => w.seek(ms / 1000),
 		play: () => w.play(),
 		pause: () => w.pause(),
 		setVolume: (v: number) => {
 			w.volume = v
 		},
+		close: () => w.close(),
 	}
 }
-soundcloud.Events = {
-	PLAY: "play",
-	PAUSE: "pause",
-	FINISH: "end",
-	PLAY_PROGRESS: "progress",
-	READY: "ready",
-}
 
-function mixcloud(frame: HTMLIFrameElement) {
+export function mixcloud(frame: HTMLIFrameElement) {
 	const w = new FakeWidget("mixcloud", frame)
-	const hook = (name: string) => ({
-		on: (fn: Handler) => w.on(name, fn),
-		off: (fn: Handler) => w.off(name, fn),
-	})
 	return {
 		ready: new Promise<void>((resolve) => {
 			setTimeout(() => {
@@ -231,12 +225,7 @@ function mixcloud(frame: HTMLIFrameElement) {
 				resolve()
 			}, 1000)
 		}),
-		events: {
-			play: hook("play"),
-			pause: hook("pause"),
-			ended: hook("end"),
-			progress: hook("progress"),
-		},
+		on: (name: string, fn: Handler) => w.on(name === "ended" ? "end" : name, fn),
 		getDuration: async () => (w.position > 0 ? w.duration : 0),
 		seek: async (to: number) => w.seek(to),
 		play: async () => w.play(),
@@ -244,6 +233,7 @@ function mixcloud(frame: HTMLIFrameElement) {
 		setVolume: async (v: number) => {
 			w.volume = v * 100
 		},
+		close: () => w.close(),
 	}
 }
 
@@ -347,6 +337,8 @@ function slot(name: string, index: number, detailed: boolean) {
 						episode_alias: `ep-${index}`,
 						genres: [{ id: "ambient", value: "Ambient" }],
 						moods: [],
+						// The one on now is a repeat, and the one after it is new.
+						audio_sources: index === 0 ? [{ source: "soundcloud" }] : [],
 					},
 				}
 			: {},
@@ -529,9 +521,6 @@ export function installFakes() {
 		invoke: async (name: string, ...args: any[]) =>
 			world.replies[name]?.(...args) ?? null,
 	}
-	win.SC = { Widget: soundcloud }
-	;(soundcloud as any).Widget = soundcloud
-	win.Mixcloud = { PlayerWidget: mixcloud }
 	win.fetch = fakeFetch
 	win.MediaMetadata = class {
 		constructor(init: object) {
@@ -582,5 +571,7 @@ export function resetWorld() {
 	world.replies = {}
 	world.listeners.clear()
 	world.up = true
+	world.hlsUp = true
+	world.deadPlayers = false
 	Object.defineProperty(navigator, "onLine", { value: true, configurable: true })
 }

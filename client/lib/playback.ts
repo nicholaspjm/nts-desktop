@@ -27,8 +27,8 @@ export type Recording = {
 	// Whether it can be heard, as opposed to having been asked for. The two
 	// differ for the seconds an embedded player takes to start.
 	audible: boolean
-	// Goes up each time the show reaches its end. A finished Mixcloud player
-	// cannot be played again, so this asks for a new one.
+	// Goes up each time the show reaches its end or is given up on. A finished
+	// Mixcloud player cannot be played again, so this asks for a new one.
 	run: number
 }
 
@@ -65,6 +65,7 @@ export type Action =
 	| { type: "recording-progress"; position: number }
 	| { type: "recording-length"; duration: number }
 	| { type: "recording-ended" }
+	| { type: "recording-failed" }
 
 export const initial: Playback = {
 	current: null,
@@ -194,6 +195,20 @@ export function reduce(state: Playback, action: Action): Playback {
 				}),
 				wanted: isRecording(state) ? false : state.wanted,
 			}
+
+		// It never played, or stopped and will not go on. A new player is asked for,
+		// so Play tries again properly, from the same place.
+		case "recording-failed": {
+			const { position = 0, run = 0 } = state.recording ?? {}
+			return {
+				...change(state, {
+					audible: false,
+					seek: position > 0 ? { to: position, id: 1 } : null,
+					run: run + 1,
+				}),
+				wanted: isRecording(state) ? false : state.wanted,
+			}
+		}
 	}
 }
 
@@ -236,6 +251,7 @@ export function usePlayback() {
 			onPlay: () => dispatch({ type: "recording-started" }),
 			onPause: () => dispatch({ type: "recording-paused" }),
 			onEnd: () => dispatch({ type: "recording-ended" }),
+			onFail: () => dispatch({ type: "recording-failed" }),
 			onLength: (duration: number) =>
 				dispatch({ type: "recording-length", duration }),
 			onProgress: (position: number) =>

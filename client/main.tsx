@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client"
 
 import { App } from "~/client/app"
+import { Crashed } from "~/client/crashed"
 import { electron, isElectron } from "~/client/electron"
 import { LibraryProvider } from "~/client/lib/library"
 import { type Preferences, PreferencesProvider } from "~/client/lib/preferences"
@@ -14,11 +15,13 @@ function render(preferences: Preferences, library: unknown) {
 	}
 
 	createRoot(root).render(
-		<PreferencesProvider preferences={preferences}>
-			<LibraryProvider library={library}>
-				<App />
-			</LibraryProvider>
-		</PreferencesProvider>,
+		<Crashed>
+			<PreferencesProvider preferences={preferences}>
+				<LibraryProvider library={library}>
+					<App />
+				</LibraryProvider>
+			</PreferencesProvider>
+		</Crashed>,
 	)
 }
 

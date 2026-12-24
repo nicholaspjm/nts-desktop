@@ -3,7 +3,7 @@ import type { UpdateState } from "../lib/controls"
 import type { AudioOutput } from "../lib/outputs"
 import type { Preferences } from "../lib/preferences"
 import css from "../shell.module.css"
-import { type MenuAction, OutputOptions, updateOffer } from "../shell/shared"
+import { type MenuAction, OutputOptions, isMac, updateOffer } from "../shell/shared"
 import { USAGE_DOC } from "../shell/usage-note"
 
 type SettingsProps = {
@@ -26,6 +26,11 @@ type SettingsProps = {
 	onAction: (action: MenuAction) => void
 	onExternal: (url: string) => void
 }
+
+// MOMENT_KEY in lib/transport.ts, as it is written on the keys.
+export const MOMENT_KEYS = isMac
+	? "Cmd + Option + Shift + M"
+	: "Ctrl + Alt + Shift + M"
 
 function Switch(props: {
 	label: string
@@ -142,6 +147,24 @@ export function SettingsView(props: SettingsProps) {
 					label="Tell me when one comes on air"
 					on={preferences.followAlerts}
 					onChange={(followAlerts) => onPreference({ followAlerts })}
+				/>
+			</section>
+
+			<section className={css.setting}>
+				<h2 className={css.settingName}>Recordings</h2>
+				<Switch
+					label="Keep going: when one ends, play something similar"
+					on={preferences.keepGoing}
+					onChange={(keepGoing) => onPreference({ keepGoing })}
+				/>
+			</section>
+
+			<section className={css.setting}>
+				<h2 className={css.settingName}>Moments</h2>
+				<Switch
+					label={`Save the moment from any app with ${MOMENT_KEYS}`}
+					on={preferences.momentKey}
+					onChange={(momentKey) => onPreference({ momentKey })}
 				/>
 			</section>
 

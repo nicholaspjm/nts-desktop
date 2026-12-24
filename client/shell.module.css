@@ -1682,6 +1682,8 @@
 	background: none;
 }
 
+.barIconOn,
+.barIconOn:hover,
 .sleepOn,
 .sleepOn:hover {
 	color: var(--nts-red);

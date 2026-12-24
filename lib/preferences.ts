@@ -16,6 +16,10 @@ export type Preferences = {
 	lastChannel: 1 | 2
 	// Say when a followed show comes on air.
 	followAlerts: boolean
+	// Play something similar when a recording ends and nothing is lined up.
+	keepGoing: boolean
+	// Save the moment from any app, with the shortcut in lib/transport.ts.
+	momentKey: boolean
 	// Anonymous counts, and the detailed usage that is only sent on a yes. See
 	// docs/usage-data.md.
 	counts: boolean
@@ -33,6 +37,8 @@ export const defaults: Preferences = {
 	playOnOpen: false,
 	lastChannel: 1,
 	followAlerts: true,
+	keepGoing: false,
+	momentKey: true,
 	counts: true,
 	usage: "ask",
 	noticeSeen: false,

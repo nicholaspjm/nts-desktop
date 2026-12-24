@@ -9,6 +9,7 @@ type ChannelCardProps = {
 	info: ChannelInfo | undefined
 	active: boolean
 	onPlay: () => void
+	onFromStart: (url: string) => void
 	onStop: () => void
 	onOpenNTS: () => void
 	onShow: (alias: string) => void
@@ -17,6 +18,7 @@ type ChannelCardProps = {
 
 export function ChannelCard(props: ChannelCardProps) {
 	const { channel, info, active, onPlay, onStop, onOpenNTS, onShow, onTag } = props
+	const { onFromStart } = props
 	const now = info?.now
 
 	return (
@@ -57,6 +59,16 @@ export function ChannelCard(props: ChannelCardProps) {
 					>
 						{active ? "Stop" : "Play"}
 					</button>
+					{now?.recorded && now.url ? (
+						<button
+							type="button"
+							className={css.button}
+							title="Play the recording of this show from the top"
+							onClick={() => onFromStart(now.url)}
+						>
+							From the start
+						</button>
+					) : null}
 					{now?.showAlias ? (
 						<>
 							<button
@@ -86,6 +98,7 @@ type LiveProps = {
 	live: Info | null
 	source: Source | null
 	onPlay: (source: Source) => void
+	onFromStart: (url: string) => void
 	onStop: () => void
 	onOpenNTS: (channel: 1 | 2) => void
 	onShow: (alias: string) => void
@@ -94,6 +107,7 @@ type LiveProps = {
 
 export function LiveView(props: LiveProps) {
 	const { live, source, onPlay, onStop, onOpenNTS, onShow, onTag } = props
+	const { onFromStart } = props
 
 	return (
 		<>
@@ -108,6 +122,7 @@ export function LiveView(props: LiveProps) {
 							info={info}
 							active={sameSource(source, { kind: "channel", id })}
 							onPlay={() => onPlay({ kind: "channel", id })}
+							onFromStart={onFromStart}
 							onStop={onStop}
 							onOpenNTS={() => onOpenNTS(id)}
 							onShow={onShow}

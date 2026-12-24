@@ -5,7 +5,7 @@ import type { PlayerStatus, StreamSource as Source } from "../lib/playback"
 import type { StreamHealth, StreamProbe } from "../lib/stream-info"
 import { used } from "../lib/usage"
 import css from "../shell.module.css"
-import { Bookmark, Next } from "./icons"
+import { Bookmark, KeepGoing, Next } from "./icons"
 import { STATUS_LABEL, StatusDot, clock, sameSource } from "./shared"
 import { SleepButton } from "./sleep-button"
 
@@ -43,6 +43,8 @@ type BarProps = {
 	onMoment: (() => void) | null
 	// Null when nothing is lined up.
 	onNext: (() => void) | null
+	// Only while a recording is loaded, since nothing else comes to an end.
+	keepGoing: { on: boolean; toggle: () => void } | null
 }
 
 export function NowPlayingBar(props: BarProps) {
@@ -69,6 +71,7 @@ export function NowPlayingBar(props: BarProps) {
 		onExpand,
 		onMoment,
 		onNext,
+		keepGoing,
 	} = props
 	const { title, subtitle, image } = now
 
@@ -213,6 +216,25 @@ export function NowPlayingBar(props: BarProps) {
 					title="Play the next in the queue"
 				>
 					<Next />
+				</button>
+			) : null}
+
+			{keepGoing ? (
+				<button
+					type="button"
+					className={classnames(css.iconButton, css.barIcon, {
+						[css.barIconOn]: keepGoing.on,
+					})}
+					onClick={keepGoing.toggle}
+					aria-label="Keep going"
+					aria-pressed={keepGoing.on}
+					title={
+						keepGoing.on
+							? "Keep going is on: a similar show plays when this one ends"
+							: "Keep going: play a similar show when this one ends"
+					}
+				>
+					<KeepGoing />
 				</button>
 			) : null}
 

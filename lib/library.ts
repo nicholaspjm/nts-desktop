@@ -90,6 +90,22 @@ export function clean(raw: unknown): Library {
 	}
 }
 
+/** Two libraries as one. Where both have something, the first one's is used. */
+export function combine(a: Library, b: Library): Library {
+	function join<T>(first: T[], second: T[], key: (item: T) => string): T[] {
+		const known = new Set(first.map(key))
+		return [...first, ...second.filter((item) => !known.has(key(item)))]
+	}
+	return clean({
+		shows: join(a.shows, b.shows, (s) => s.alias),
+		episodes: join(a.episodes, b.episodes, (e) => e.url),
+		places: join(a.places, b.places, (p) => p.url),
+		moments: join(a.moments, b.moments, (m) => m.id),
+		queue: join(a.queue, b.queue, (e) => e.url),
+		searches: join(a.searches, b.searches, (s) => s),
+	})
+}
+
 const now = () => new Date().toISOString()
 
 export const isSaved = (lib: Library, url: string) =>
