@@ -53,7 +53,7 @@ export function useMetadata(
 			if (playing === "show") {
 				if (show) {
 					const title = `NTS - ${show.name}`
-					document.title
+					document.title = title
 					navigator.mediaSession.metadata = new MediaMetadata({
 						title,
 						artwork,

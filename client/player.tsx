@@ -1,12 +1,7 @@
 import Hls from "hls.js"
 import { useCallback, useEffect, useRef, useState } from "react"
 
-export type PlayerStatus =
-	| "idle"
-	| "connecting"
-	| "playing"
-	| "reconnecting"
-	| "failed"
+import type { PlayerStatus } from "./lib/playback"
 
 type Props = {
 	src: string | null

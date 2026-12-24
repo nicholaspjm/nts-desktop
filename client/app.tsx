@@ -22,10 +22,11 @@ import {
 import { type ExploreFilters, useExplore, useTaxonomy } from "./lib/explore"
 import { useLiveInfo } from "./lib/live"
 import { useMixtapes } from "./lib/mixtapes"
+import { describe } from "./lib/now-playing"
 import { useAudioOutput, useAudioOutputs, useReconcileOutput } from "./lib/outputs"
+import { type PlayerStatus, sameRecording, usePlayback } from "./lib/playback"
 import { usePreferences } from "./lib/preferences"
 import { type SortOrder, useSearch } from "./lib/search"
-import type { SeekRequest } from "./lib/seek"
 import {
 	useOutputSampleRate,
 	useStreamHealth,
@@ -42,7 +43,7 @@ import { Help } from "./help"
 import { Mixcloud } from "./mixcloud"
 import { Notifications } from "./notifications"
 import { Offline } from "./offline"
-import { Player, type PlayerStatus } from "./player"
+import { Player } from "./player"
 import {
 	ArchiveView,
 	ExploreView,
@@ -54,12 +55,10 @@ import {
 	MixtapeDetail,
 	MixtapesView,
 	Nav,
-	type NowPlaying,
 	NowPlayingBar,
 	ScheduleView,
 	SearchView,
 	SettingsView,
-	type Source,
 	TitleBar,
 	type View,
 	type WindowAction,
@@ -88,6 +87,9 @@ function directFallback(
 	return undefined
 }
 
+// NTS hosts its recordings with other people, and each has its own player.
+const EMBEDS = { mixcloud: Mixcloud, soundcloud: Soundcloud }
+
 // What the archive's back link says, by where the show was opened from.
 const BACK_LABELS: Record<View, string> = {
 	live: "Live",
@@ -112,40 +114,15 @@ export function App() {
 export function NTS() {
 	const [view, setView] = useState<View>("live")
 
-	// The single source the audio pipeline is pointed at. null means stopped,
-	// which keeps "what is selected" and "is it playing" from drifting apart.
-	const [active, setActive] = useState<Source | null>(null)
-	const [status, setStatus] = useState<PlayerStatus>("idle")
-
 	const [show, setShow] = useState<ArchiveShow | null>(null)
 	// The URL of a show that has been asked for but has not arrived. Held so the
 	// archive view can say it is working rather than sitting on the previous
 	// show's details, which read as the click having done nothing.
 	const [opening, setOpening] = useState<string | null>(null)
-	// The show being listened to, as opposed to the one being looked at. They
-	// were the same thing, so opening a second show to read its details tore down
-	// the player that was mid-way through the first.
-	const [playingShow, setPlayingShow] = useState<ArchiveShow | null>(null)
-	// What the transport should pick up again after a stop. Survives stopping,
-	// which is the whole point: stop then play should resume, not start
-	// something else. "archive" stands for whatever playingShow holds.
-	const [lastPlayed, setLastPlayed] = useState<Source | "archive" | null>(null)
-	const [position, setPosition] = useState(0)
-	// What the user asked for, as opposed to where playback has got to. See
-	// lib/seek.ts: these used to be the same value, which made a player's own
-	// progress reports look like requests to move.
-	const [seek, setSeek] = useState<SeekRequest | null>(null)
-	const seekId = useRef(0)
-	// Reported by the embedded players once they are ready. Zero means nothing is
-	// loaded yet, which is what the scrub bar keys off.
-	const [duration, setDuration] = useState(0)
-	const [looped, setLooped] = useState(0)
-	// What was asked for. Drives the embedded player.
-	const [archivePlaying, setArchivePlaying] = useState(false)
-	// What the embedded player reports back. The two differ for the seconds an
-	// iframe takes to load and start, which is long enough that claiming to be
-	// playing throughout reads as the app having ignored the click.
-	const [archiveLive, setArchiveLive] = useState(false)
+	const playback = usePlayback()
+	const { active, recording, playing, play, playRecording, stop, toggle } = playback
+	const { toggleChannel } = playback
+
 	const [isShowingHelp, setIsShowingHelp] = useState(false)
 	const [isFullScreen, setIsFullScreen] = useState(false)
 	const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null)
@@ -167,7 +144,11 @@ export function NTS() {
 	const mix = useMixtapes()
 
 	const channel = active?.kind === "channel" ? active.id : null
-	useMetadata(archivePlaying ? "show" : channel, playingShow, live)
+	useMetadata(
+		playback.recordingWanted ? "show" : channel,
+		recording?.show ?? null,
+		live,
+	)
 
 	const mixtape = useMemo(
 		function () {
@@ -204,69 +185,6 @@ export function NTS() {
 		[active, mixtape, preferences.mixtapeFormat, preferences.liveDelivery],
 	)
 
-	const play = useCallback(function (source: Source) {
-		// The archive player's length and position belong to the show that was
-		// playing, and the scrub bar keys off the length. Left set, a live
-		// channel inherited a slider for something no longer playing.
-		setArchivePlaying(false)
-		setArchiveLive(false)
-		setPosition(0)
-		setDuration(0)
-		setActive(source)
-		setLastPlayed(source)
-	}, [])
-
-	const stop = useCallback(function () {
-		setActive(null)
-		setArchivePlaying(false)
-		setArchiveLive(false)
-	}, [])
-
-	const toggle = useCallback(
-		function () {
-			// Archive shows play through the embedded players rather than the
-			// stream, so they are invisible to `active` and have to be checked
-			// separately. Without this the transport starts channel 1 over the top
-			// of a show that is already playing.
-			if (archivePlaying) {
-				setArchivePlaying(false)
-				return
-			}
-			if (active) {
-				stop()
-				return
-			}
-
-			// Nothing is playing, so this is a resume. Starting channel 1 whatever
-			// had been stopped made the button destructive: stop and play were not
-			// each other's opposite.
-			if (lastPlayed === "archive" && playingShow) {
-				setArchiveLive(false)
-				setArchivePlaying(true)
-				return
-			}
-			if (lastPlayed && lastPlayed !== "archive") {
-				play(lastPlayed)
-				return
-			}
-
-			// Nothing has played yet this session.
-			play({ kind: "channel", id: 1 })
-		},
-		[active, archivePlaying, lastPlayed, play, playingShow, stop],
-	)
-
-	const toggleChannel = useCallback(
-		function (id: 1 | 2) {
-			if (sameSource(active, { kind: "channel", id })) {
-				stop()
-				return
-			}
-			play({ kind: "channel", id })
-		},
-		[active, play, stop],
-	)
-
 	const setVolume = useCallback(
 		function (volume: number) {
 			updatePreferences((prefs) => ({ ...prefs, volume }))
@@ -283,8 +201,6 @@ export function NTS() {
 		},
 		[updatePreferences],
 	)
-
-	const playing = Boolean(active) || archivePlaying
 
 	useMediaKeys(playing, toggle, stop)
 
@@ -325,20 +241,23 @@ export function NTS() {
 		[active, mixtape, live.data],
 	)
 
+	const recorded = recording?.show ?? null
+	const audible = recording?.audible ?? false
+
 	// A recording counts once it can be heard. It used to be written down when its
 	// page was opened, which filled the list with shows nobody had played.
 	useEffect(
 		function () {
-			if (!archiveLive || !playingShow) {
+			if (!audible || !recorded) {
 				return
 			}
 			electron.send("history-add", {
-				name: playingShow.name,
+				name: recorded.name,
 				kind: "archive",
-				url: playingShow.url,
+				url: recorded.url,
 			})
 		},
-		[archiveLive, playingShow],
+		[audible, recorded],
 	)
 
 	// Re-read when the list has actually changed, rather than when something was
@@ -541,12 +460,12 @@ export function NTS() {
 			// null means the device list has not caught up with the saved choice yet.
 			// Sending now would route to the default and look like the setting had
 			// been ignored, so it waits for the list instead.
-			if (!playingShow || outputLabel === null) {
+			if (!recorded || outputLabel === null) {
 				return
 			}
 			electron.send("frame-output", outputLabel)
 		},
-		[outputLabel, playingShow],
+		[outputLabel, recorded],
 	)
 
 	const forgetOutputDevice = useCallback(
@@ -580,18 +499,11 @@ export function NTS() {
 	// status would read "idle" and look broken. The device's own state is the
 	// truthful answer to "is this playing", and it maps onto the same vocabulary
 	// the status dot and label already speak.
-	// One vocabulary for three transports. An archive show that has been asked
-	// for but has not reported back is "connecting", exactly as a stream that has
-	// not begun is, so the dot and the label already know what to do with it.
 	const displayStatus: PlayerStatus = armed
 		? castState.status === "buffering"
 			? "connecting"
 			: castState.status
-		: archivePlaying
-			? archiveLive
-				? "playing"
-				: "connecting"
-			: status
+		: playback.status
 
 	// Opening the cast menu is the first point at which browsing the network is
 	// justified, since that is when someone is actually looking for a device.
@@ -659,168 +571,44 @@ export function NTS() {
 	const health = useStreamHealth(
 		audioEl,
 		Boolean(active) && !armed,
-		status === "reconnecting",
+		playback.stream === "reconnecting",
 	)
 
-	// Whether the show on screen is the one making sound. Identified by its audio
-	// source, since that is what the embedded player is keyed on.
-	const viewingPlayingShow =
-		Boolean(show?.source?.url) && show?.source?.url === playingShow?.source?.url
+	// Whether the show on screen is the one in the player.
+	const viewingRecording = sameRecording(show, recorded)
+	const viewingPlaying = viewingRecording && playback.recordingWanted
 
-	const toggleArchive = useCallback(
+	const toggleShow = useCallback(
 		function () {
-			if (viewingPlayingShow) {
-				setArchivePlaying(function (on) {
-					if (on) {
-						setArchiveLive(false)
-					}
-					return !on
-				})
-				return
+			if (viewingPlaying) {
+				stop()
+			} else if (show) {
+				playRecording(show)
 			}
-			// A different show: hand the player over to it, and start from the top
-			// rather than wherever the last one had got to.
-			setActive(null)
-			setPlayingShow(show)
-			// A seek belongs to the show it was made in. Left behind, the next
-			// player reads it as a request and starts part way through.
-			setSeek(null)
-			setPosition(0)
-			setDuration(0)
-			setLooped(0)
-			setArchiveLive(false)
-			setArchivePlaying(true)
-			setLastPlayed("archive")
 		},
-		[show, viewingPlayingShow],
+		[show, viewingPlaying, stop, playRecording],
 	)
-
-	// Stable, because the embedded players list these in their effect
-	// dependencies. Passed inline they were a new function every render, which
-	// tore the widget down and rebuilt it continuously.
-	const handleArchivePlay = useCallback(function () {
-		setArchiveLive(true)
-	}, [])
-
-	const handleArchiveStop = useCallback(function () {
-		setArchiveLive(false)
-	}, [])
-
-	// Reaching the end is not a pause. Nothing asked for it, so the request to
-	// play has to be cleared here or the show goes on claiming to be playing.
-	const handleArchiveEnd = useCallback(function () {
-		setArchivePlaying(false)
-		setArchiveLive(false)
-		setSeek(null)
-		setPosition(0)
-		// Mixcloud's widget stays parked at the end and ends again the moment it
-		// is played, so it gets a fresh one. This is part of its key.
-		setLooped((n) => n + 1)
-	}, [])
-
-	// Progress is proof. The play event alone was not enough to trust, and this
-	// is the same reasoning the stream watchdog uses: what the position does is
-	// more reliable than what the player says about itself.
-	const handleArchiveProgress = useCallback(function (pos: number) {
-		setPosition(Math.round(pos))
-		setArchiveLive(true)
-	}, [])
-
-	// Moves the thumb straight away so the scrub bar stays under the finger, and
-	// records the request separately for the player to act on.
-	const requestSeek = useCallback(function (to: number) {
-		seekId.current += 1
-		setPosition(to)
-		setSeek({ to, id: seekId.current })
-	}, [])
 
 	// What to call a recording's state. A recording is not live whatever the
 	// player status says, and the bar, the mini player and full screen should all
 	// use the same word for it. Undefined means this is not a recording, and the
 	// ordinary live vocabulary applies.
-	const recordingStatus = useMemo(
-		function (): string | undefined {
-			if (archivePlaying) {
-				return archiveLive ? "Playing" : "Loading"
-			}
-			return playingShow && !active ? "Paused" : undefined
-		},
-		[archivePlaying, archiveLive, playingShow, active],
-	)
+	const loadedShow = playback.onRecording ? recorded : null
+	const recordingStatus = loadedShow
+		? playback.recordingWanted
+			? audible
+				? "Playing"
+				: "Loading"
+			: "Paused"
+		: undefined
+
+	// Only a recording has a length, so everything else shows no scrub bar.
+	const position = loadedShow ? (recording?.position ?? 0) : 0
+	const duration = loadedShow ? (recording?.duration ?? 0) : 0
 
 	const now = useMemo(
-		function (): NowPlaying {
-			// Archive shows play through the embedded players and never touch
-			// `active`, so without this the bar read "Nothing playing" over a show
-			// that was audibly playing.
-			// Also when it is paused. A show that has been stopped is still the thing
-			// loaded, and replacing it with "Nothing playing" threw away what the
-			// listener had chosen and where they had got to.
-			if (playingShow && !active) {
-				return {
-					title: playingShow.name,
-					subtitle: playingShow.location
-						? `Archive · ${playingShow.location}`
-						: "Archive",
-					image: playingShow.image,
-					description: "",
-					genres: playingShow.genres,
-					moods: playingShow.moods,
-					location: playingShow.location,
-					showAlias: "",
-					starts: null,
-					ends: null,
-				}
-			}
-
-			if (!active) {
-				return {
-					title: "Nothing playing",
-					subtitle: "Pick a channel or a mixtape",
-					image: "",
-					description: "",
-					genres: [],
-					moods: [],
-					location: "",
-					showAlias: "",
-					starts: null,
-					ends: null,
-				}
-			}
-
-			if (active.kind === "mixtape") {
-				return {
-					title: mixtape?.title ?? "Mixtape",
-					subtitle: mixtape?.subtitle ?? "Infinite Mixtape",
-					image: mixtape?.image ?? "",
-					description: mixtape?.description ?? "",
-					genres: [],
-					moods: [],
-					location: "",
-					showAlias: "",
-					starts: null,
-					ends: null,
-				}
-			}
-
-			const info = active.id === 1 ? live.data?.channel1 : live.data?.channel2
-			const onAir = info?.now
-			return {
-				title: onAir?.name ?? `Channel ${active.id}`,
-				subtitle: onAir?.location
-					? `NTS ${active.id} - ${onAir.location}`
-					: `NTS ${active.id}`,
-				image: onAir?.image ?? "",
-				description: onAir?.description ?? "",
-				genres: onAir?.genres ?? [],
-				moods: onAir?.moods ?? [],
-				location: onAir?.location ?? "",
-				showAlias: onAir?.showAlias ?? "",
-				starts: onAir?.starts ?? null,
-				ends: onAir?.ends ?? null,
-			}
-		},
-		[active, live.data, mixtape, playingShow],
+		() => describe(active, loadedShow, mixtape, live.data),
+		[active, live.data, mixtape, loadedShow],
 	)
 
 	// Held in a ref so a show change does not restart the cast. Re-issuing LOAD
@@ -866,6 +654,8 @@ export function NTS() {
 		},
 		[castTarget, src],
 	)
+
+	const Embed = recorded?.source ? EMBEDS[recorded.source.source] : null
 
 	return (
 		<>
@@ -994,12 +784,12 @@ export function NTS() {
 								setOpening(null)
 								setView(cameFrom)
 							}}
-							playing={archivePlaying && viewingPlayingShow}
-							starting={viewingPlayingShow && archivePlaying && !archiveLive}
-							position={viewingPlayingShow ? position : 0}
-							duration={viewingPlayingShow ? duration : 0}
-							onSeek={requestSeek}
-							onToggle={toggleArchive}
+							playing={viewingPlaying}
+							starting={viewingPlaying && !audible}
+							position={viewingRecording ? (recording?.position ?? 0) : 0}
+							duration={viewingRecording ? (recording?.duration ?? 0) : 0}
+							onSeek={playback.seek}
+							onToggle={toggleShow}
 							onOriginal={(url) => electron.send("open-external", url)}
 						/>
 					) : null}
@@ -1011,18 +801,18 @@ export function NTS() {
 					playing={playing}
 					position={position}
 					duration={duration}
-					onSeek={requestSeek}
+					onSeek={playback.seek}
 					onOpenPlaying={
-						playingShow
+						loadedShow
 							? function () {
-									setShow(playingShow)
+									setShow(loadedShow)
 									setCameFrom(viewRef.current)
 									setView("archive")
 								}
 							: undefined
 					}
 					statusLabel={recordingStatus}
-					paused={Boolean(playingShow) && !active && !archivePlaying}
+					paused={loadedShow !== null && !playing}
 					volume={preferences.volume}
 					muted={muted}
 					source={active}
@@ -1045,7 +835,7 @@ export function NTS() {
 					statusLabel={recordingStatus}
 					position={position}
 					duration={duration}
-					onSeek={requestSeek}
+					onSeek={playback.seek}
 					probe={streamInfo.probe}
 					probeLoading={streamInfo.loading}
 					health={health}
@@ -1054,7 +844,7 @@ export function NTS() {
 					sleep={sleep}
 					outputSampleRate={outputSampleRate}
 					casting={armed}
-					archive={archivePlaying ? playingShow : null}
+					archive={playback.recordingWanted ? recorded : null}
 					onOpenUrl={(url) => electron.send("open-external", url)}
 					status={displayStatus}
 					playing={playing}
@@ -1091,39 +881,25 @@ export function NTS() {
 				playing={Boolean(active) && !armed}
 				onPlay={() => {}}
 				onStop={() => {}}
-				onStatus={setStatus}
+				onStatus={playback.onStream}
 				onElement={setAudioEl}
 				volume={muted ? 0 : preferences.volume * fade}
 			/>
 
-			{playingShow?.source?.source === "mixcloud" && (
-				<Mixcloud
-					key={`${playingShow?.source?.url}_${looped}_mixcloud`}
-					show={playingShow}
-					playing={archivePlaying}
-					onPlay={handleArchivePlay}
-					onStop={handleArchiveStop}
-					onEnd={handleArchiveEnd}
-					onLoad={setDuration}
-					onProgress={handleArchiveProgress}
-					seek={seek}
+			{recording && Embed ? (
+				<Embed
+					key={`${recording.show.source?.url}_${recording.run}`}
+					show={recording.show}
+					playing={playback.recordingWanted}
+					onPlay={playback.onPlay}
+					onStop={playback.onPause}
+					onEnd={playback.onEnd}
+					onLoad={playback.onLength}
+					onProgress={playback.onProgress}
+					seek={recording.seek}
 					volume={muted ? 0 : preferences.volume * fade}
 				/>
-			)}
-			{playingShow?.source?.source === "soundcloud" && (
-				<Soundcloud
-					key={`${playingShow?.source?.url}_soundcloud`}
-					show={playingShow}
-					playing={archivePlaying}
-					onPlay={handleArchivePlay}
-					onStop={handleArchiveStop}
-					onEnd={handleArchiveEnd}
-					onLoad={setDuration}
-					onProgress={handleArchiveProgress}
-					seek={seek}
-					volume={muted ? 0 : preferences.volume * fade}
-				/>
-			)}
+			) : null}
 
 			<Help hide={!isShowingHelp} onHide={() => setIsShowingHelp(false)} />
 		</>

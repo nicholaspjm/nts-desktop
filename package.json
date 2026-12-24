@@ -12,6 +12,7 @@
 		"start": "npm run build && electron dist",
 		"dist": "npm run build && electron-builder build --win --publish=never",
 		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
 		"lint": "biome lint .",
 		"format:check": "biome check . --linter-enabled=false --organize-imports-enabled=true",
 		"format": "biome check . --linter-enabled=false --organize-imports-enabled=true --fix"
@@ -25,6 +26,8 @@
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",
 		"@electron/notarize": "^3.1.1",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/react": "^16.3.3",
 		"@types/classnames": "^2.3.4",
 		"@types/isomorphic-fetch": "^0.0.35",
 		"@types/node": "^22.8.7",
@@ -37,13 +40,15 @@
 		"electron": "^43.10.1",
 		"electron-builder": "^26.18.0",
 		"esbuild": "^0.28.2",
+		"jsdom": "^31.3.0",
 		"json": "^11.0.0",
 		"postcss-nested": "^7.0.2",
 		"postcss-preset-env": "^10.0.9",
 		"typescript": "5",
 		"typescript-plugin-css-modules": "^3.4.0",
 		"vite": "^7.3.6",
-		"vite-tsconfig-paths": "^5.0.1"
+		"vite-tsconfig-paths": "^5.0.1",
+		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"bonjour-service": "^1.4.4",

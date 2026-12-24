@@ -1,5 +1,5 @@
 {
-	"include": ["client", "app", "types"],
+	"include": ["client", "app", "lib", "types", "test"],
 	"compilerOptions": {
 		"module": "esnext",
 		"target": "esnext",

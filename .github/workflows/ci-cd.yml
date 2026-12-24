@@ -39,4 +39,5 @@ jobs:
       - name: Formatting
         run: pnpm run format:check
 
-
+      - name: Tests
+        run: pnpm run test

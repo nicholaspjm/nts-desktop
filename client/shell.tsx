@@ -9,7 +9,9 @@ import type { HistoryEntry, SleepTimer, UpdateState } from "./lib/controls"
 import type { ExploreFilters, ExploreState, Taxonomy } from "./lib/explore"
 import type { ChannelInfo, Info, ShowInfo } from "./lib/live"
 import type { Mixtape } from "./lib/mixtapes"
+import type { NowPlaying } from "./lib/now-playing"
 import type { AudioOutput } from "./lib/outputs"
+import type { PlayerStatus, StreamSource as Source } from "./lib/playback"
 import {
 	type SearchState,
 	type SortOrder,
@@ -18,7 +20,6 @@ import {
 } from "./lib/search"
 import { type StreamHealth, type StreamProbe, smooth } from "./lib/stream-info"
 import { PlayButton } from "./play"
-import type { PlayerStatus } from "./player"
 
 import { artwork } from "~/lib/media"
 
@@ -53,11 +54,6 @@ function artLayers(url: string): string {
 	return `url(${url}), url(${artwork(url, 400)})`
 }
 
-// What the single audio pipeline is pointed at.
-export type Source =
-	| { kind: "channel"; id: 1 | 2 }
-	| { kind: "mixtape"; alias: string }
-
 export type View =
 	| "live"
 	| "explore"
@@ -77,25 +73,6 @@ export type MenuAction =
 	| "open-releases"
 	| "open-logs"
 export type WindowAction = "minimize" | "maximize" | "close" | "mini"
-
-// Everything both the bottom bar and the full-screen view need to render.
-export type NowPlaying = {
-	title: string
-	subtitle: string
-	image: string
-	description: string
-	// TagLike rather than plain strings: the live API gives bare names while an
-	// archive show carries the API's own id and name pairs, and both end up here.
-	genres: TagLike[]
-	moods: TagLike[]
-	// Where the show is broadcast from. Empty for mixtapes and when idle. The
-	// mini player prints it on its own, the way the original did.
-	location: string
-	// Empty for mixtapes, which have no show page.
-	showAlias: string
-	starts: Date | null
-	ends: Date | null
-}
 
 export function sameSource(a: Source | null, b: Source | null): boolean {
 	if (!a || !b) {
