@@ -110,14 +110,6 @@
 
 /* Said once, where the choice is made, rather than left to be discovered by a
    setting that quietly does nothing. */
-.menuNote {
-	padding: 6px 12px 8px;
-	font-size: 11px;
-	line-height: 1.4;
-	color: var(--nts-text-faint);
-	max-width: 260px;
-}
-
 .menuRule {
 	height: 1px;
 	margin: 4px 0;
@@ -776,34 +768,8 @@
 	border-color: var(--nts-line-strong);
 }
 
-.output {
-	margin-top: 12px;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-
 /* Manual backstop for the device list. devicechange already refreshes it, but
    that event is not dependable for output-only changes on every platform. */
-.refreshButton {
-	appearance: none;
-	flex: none;
-	background: none;
-	border: 1px solid var(--nts-line);
-	color: var(--nts-text-muted);
-	font: inherit;
-	font-size: 11px;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	padding: 5px 10px;
-	cursor: pointer;
-}
-
-.refreshButton:hover {
-	color: var(--nts-text);
-	border-color: var(--nts-line-strong);
-}
-
 .select {
 	flex: 1;
 	min-width: 0;
@@ -931,17 +897,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-.status {
-	font-size: 11px;
-	text-transform: uppercase;
-	letter-spacing: 0.09em;
-	color: var(--nts-text-muted);
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 6px;
 }
 
 .dot {
@@ -1601,13 +1556,6 @@
 	color: var(--nts-text-faint);
 	margin-top: 5px;
 	line-height: 1.4;
-}
-
-.sleepOptions {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex-wrap: wrap;
 }
 
 .historyDetail {

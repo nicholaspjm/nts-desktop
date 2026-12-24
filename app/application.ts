@@ -102,13 +102,8 @@ export class NTSApplication {
 
 		ipcMain.on("init", this.syncPreferences.bind(this))
 
-		ipcMain.on("close", () => this.close())
-		ipcMain.on("my-nts", () => this.openMyNTS())
 		ipcMain.on("explore", () => this.openExplore())
 		ipcMain.on("playing", this.handlePlaying.bind(this))
-		ipcMain.on("chat", (_evt: IpcMainEvent, channel: number) =>
-			this.openChat(channel),
-		)
 		ipcMain.on("preferences", (_evt: IpcMainEvent, prefs: preferences.Preferences) =>
 			this.storePreferences(prefs),
 		)
@@ -202,13 +197,6 @@ export class NTSApplication {
 		// Search results and the paste box both land here. openURL already
 		// validates that it is an nts.live show URL.
 		ipcMain.on("open-url", (_evt: IpcMainEvent, url: string) => this.openURL(url))
-
-		ipcMain.on(
-			"notify",
-			(_evt: IpcMainEvent, payload: { title: string; body: string }) => {
-				new Notification({ title: payload.title, body: payload.body }).show()
-			},
-		)
 
 		// Only ever hand the browser links to NTS or to the services that actually
 		// host the archive audio.
@@ -614,18 +602,6 @@ export class NTSApplication {
 
 	openExplore() {
 		shell.openExternal("https://www.nts.live/explore")
-	}
-
-	openChat(channel: number) {
-		if (channel === 1) {
-			shell.openExternal(
-				"https://discord.com/channels/909834111592591421/933364043459227708",
-			)
-		} else {
-			shell.openExternal(
-				"https://discord.com/channels/909834111592591421/935528991501209600",
-			)
-		}
 	}
 
 	openSchedule() {

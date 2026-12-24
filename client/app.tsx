@@ -44,28 +44,27 @@ import { Mixcloud } from "./mixcloud"
 import { Notifications } from "./notifications"
 import { Offline } from "./offline"
 import { Player } from "./player"
+import { NowPlayingBar } from "./shell/bar"
+import { FullScreen } from "./shell/full-screen"
+import { MiniPlayer } from "./shell/mini-player"
+import { Nav } from "./shell/nav"
 import {
-	ArchiveView,
-	ExploreView,
-	FullScreen,
-	HistoryView,
-	LiveView,
 	type MenuAction,
-	MiniPlayer,
-	MixtapeDetail,
-	MixtapesView,
-	Nav,
-	NowPlayingBar,
-	ScheduleView,
-	SearchView,
-	SettingsView,
-	TitleBar,
 	type View,
 	type WindowAction,
 	sameSource,
-} from "./shell"
+} from "./shell/shared"
+import { TitleBar } from "./shell/title-bar"
 import { Soundcloud } from "./soundcloud"
 import { Splash } from "./splash"
+import { ArchiveView } from "./views/episode"
+import { ExploreView } from "./views/explore"
+import { HistoryView } from "./views/history"
+import { LiveView } from "./views/live"
+import { MixtapeDetail, MixtapesView } from "./views/mixtapes"
+import { ScheduleView } from "./views/schedule"
+import { SearchView } from "./views/search"
+import { SettingsView } from "./views/settings"
 
 import css from "./shell.module.css"
 

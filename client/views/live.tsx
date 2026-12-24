@@ -1,0 +1,100 @@
+import classnames from "classnames"
+import type { ChannelInfo, Info } from "../lib/live"
+import type { StreamSource as Source } from "../lib/playback"
+import css from "../shell.module.css"
+import { Tags, sameSource, time } from "../shell/shared"
+
+type ChannelCardProps = {
+	channel: 1 | 2
+	info: ChannelInfo | undefined
+	active: boolean
+	onPlay: () => void
+	onStop: () => void
+	onOpenNTS: () => void
+}
+
+export function ChannelCard(props: ChannelCardProps) {
+	const { channel, info, active, onPlay, onStop, onOpenNTS } = props
+	const now = info?.now
+
+	return (
+		<article className={css.card}>
+			<div
+				className={css.cardArt}
+				style={now?.image ? { backgroundImage: `url(${now.image})` } : undefined}
+			>
+				<span className={css.cardBadge}>{channel}</span>
+			</div>
+			<div className={css.cardBody}>
+				<h2 className={css.cardTitle}>{now?.name ?? "Loading"}</h2>
+				<div className={css.cardMeta}>
+					{now ? (
+						<>
+							<span>
+								{time(now.starts)} - {time(now.ends)}
+							</span>
+							{now.location ? <span>{now.location}</span> : null}
+						</>
+					) : null}
+				</div>
+				{now?.description ? <p className={css.cardDesc}>{now.description}</p> : null}
+				{now ? (
+					<Tags genres={now.genres} moods={now.moods} maxGenres={4} maxMoods={2} />
+				) : null}
+				<div className={css.cardActions}>
+					<button
+						type="button"
+						className={classnames(css.button, { [css.buttonActive]: active })}
+						onClick={active ? onStop : onPlay}
+					>
+						{active ? "Stop" : "Play"}
+					</button>
+					{now?.showAlias ? (
+						<button type="button" className={css.button} onClick={onOpenNTS}>
+							Open on NTS
+						</button>
+					) : null}
+				</div>
+				{info?.next ? (
+					<div className={css.cardMeta}>
+						Next: {info.next.name} at {time(info.next.starts)}
+					</div>
+				) : null}
+			</div>
+		</article>
+	)
+}
+
+type LiveProps = {
+	live: Info | null
+	source: Source | null
+	onPlay: (source: Source) => void
+	onStop: () => void
+	onOpenNTS: (channel: 1 | 2) => void
+}
+
+export function LiveView(props: LiveProps) {
+	const { live, source, onPlay, onStop, onOpenNTS } = props
+
+	return (
+		<>
+			<h1 className={css.heading}>Live now</h1>
+			<div className={css.channels}>
+				{([1, 2] as const).map(function (id) {
+					const info = id === 1 ? live?.channel1 : live?.channel2
+					return (
+						<ChannelCard
+							key={id}
+							channel={id}
+							info={info}
+							active={sameSource(source, { kind: "channel", id })}
+							onPlay={() => onPlay({ kind: "channel", id })}
+							onStop={onStop}
+							onOpenNTS={() => onOpenNTS(id)}
+						/>
+					)
+				})}
+			</div>
+		</>
+	)
+}
