@@ -116,8 +116,9 @@ check:
 ## Releases
 
 Maintainer only. Bump the version in `package.json`, then push a `v*.*.*` tag:
-CI builds both platforms, signs and notarises the macOS build, and attaches the
-installers to the release.
+CI runs the tests, builds both platforms, signs and notarises the macOS build, and
+puts the installers on a draft release. Once its last job has checked them, write
+the notes and publish the draft.
 
 ## Licence
 

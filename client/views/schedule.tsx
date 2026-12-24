@@ -20,13 +20,16 @@ function dayName(date: Date): string {
 
 function ScheduleColumn(props: {
 	title: string
-	shows: ShowInfo[]
+	shows: ShowInfo[] | undefined
 	onOpen: (url: string) => void
 }) {
-	const { title, shows, onOpen } = props
+	const { title, shows = [], onOpen } = props
 	return (
 		<section>
 			<h1 className={css.heading}>{title}</h1>
+			{shows.length === 0 ? (
+				<p className={css.empty}>No schedule from NTS for this channel right now.</p>
+			) : null}
 			{shows.map(function (show, i) {
 				const key = `${show.showAlias}-${show.starts.toISOString()}`
 				const before = shows[i - 1]
@@ -80,12 +83,12 @@ export function ScheduleView(props: ScheduleProps) {
 		<div className={css.scheduleCols}>
 			<ScheduleColumn
 				title="Channel 1"
-				shows={live.channel1.schedule}
+				shows={live.channel1?.schedule}
 				onOpen={onOpen}
 			/>
 			<ScheduleColumn
 				title="Channel 2"
-				shows={live.channel2.schedule}
+				shows={live.channel2?.schedule}
 				onOpen={onOpen}
 			/>
 		</div>

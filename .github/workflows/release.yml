@@ -1,8 +1,12 @@
 name: Release
 
 # Building the macOS app needs a Mac, so it happens here rather than on whatever
-# machine is to hand. Push a tag like v0.3.0 and this attaches installers for
-# both platforms to the release.
+# machine is to hand. Push a tag like v0.3.0 and this runs the tests, builds
+# installers for both platforms, puts them on a draft release, then downloads
+# them again and checks them.
+#
+# It stops there. Nobody sees the release, and no running copy updates to it,
+# until the draft is given its notes and published by hand.
 on:
   push:
     tags:
@@ -20,8 +24,24 @@ on:
           - macos-15-intel
 
 jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci-cd.yml
+
+  version:
+    name: Tag matches the version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Compare
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+
   build:
     name: Build ${{ matrix.os }}
+    needs: [checks, version]
     runs-on: ${{ matrix.os }}
     strategy:
       # One platform failing should not deny the other its installer.
@@ -55,10 +75,9 @@ jobs:
         with:
           node-version: ${{ steps.versions.outputs.nodejs }}
 
-      # Not --frozen-lockfile: the lockfile records this project's own platform
-      # binaries, and each runner needs to resolve its own.
+      # The same versions that were tested, and nothing newer.
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build renderer
         run: pnpm run build
@@ -137,33 +156,38 @@ jobs:
 
       # Proves what was actually built rather than trusting the steps above. A
       # signed-but-unnotarised app looks identical here and warns on first launch
-      # on the user's machine, so the difference is worth asking about out loud.
+      # on the user's machine, and a running copy refuses to update to it. So with
+      # a certificate configured, anything short of notarised stops the release.
       - name: Verify the signature
         if: runner.os == 'macOS'
-        continue-on-error: true
         shell: bash
         run: |
           # mac*/ rather than mac-*/: electron-builder writes arm64 to
           # bundle/mac-arm64 but x64 to plain bundle/mac, so the narrower glob
           # checked only half of what shipped and said nothing about the rest.
           found=0
+          bad=0
           for app in bundle/mac*/*.app; do
             [ -e "$app" ] || continue
             found=$((found + 1))
             echo "=== $app ==="
             codesign -dv --verbose=2 "$app" 2>&1 | grep -E "Authority|TeamIdentifier|flags" || true
             echo "--- notarisation ticket ---"
-            xcrun stapler validate "$app" 2>&1 | tail -2 || true
+            xcrun stapler validate "$app" || bad=1
             echo "--- Gatekeeper verdict ---"
-            spctl -a -vvv -t install "$app" 2>&1 | tail -3 || true
+            spctl -a -vvv -t install "$app" || bad=1
           done
 
           # A glob that matches nothing looks exactly like a clean pass here.
           if [ "$found" -eq 0 ]; then
-            echo "::warning::No .app was found to verify, so nothing above proves what shipped."
-          else
-            echo "verified $found app bundle(s)"
+            echo "::error::No .app was found to verify, so nothing above proves what shipped."
+            exit 1
           fi
+          if [ "$bad" -eq 1 ] && [ -n "$CSC_LINK" ]; then
+            echo "::error::Not signed and notarised properly, see above."
+            exit 1
+          fi
+          echo "looked at $found app bundle(s)"
 
       # arm64 and x64 mean nothing to most people downloading this. The zips keep
       # their names: latest-mac.yml lists them, and so do the disk images, but
@@ -196,7 +220,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Attach to release
+    name: Draft release
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
@@ -213,3 +237,33 @@ jobs:
         with:
           files: installers/**/*
           fail_on_unmatched_files: true
+          draft: true
+          name: NTS Desktop ${{ github.ref_name }}
+
+  # What people will download, fetched back from the release itself.
+  verify:
+    name: Check the draft
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Download from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --dir files
+
+      - name: Check the installers are all there
+        run: |
+          cd files
+          for f in NTS-Desktop-Windows.exe NTS-Desktop-Mac-Apple-Silicon.dmg NTS-Desktop-Mac-Intel.dmg; do
+            test -s "$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+
+      - name: Check the update files
+        run: |
+          node scripts/check-update-files.mjs files win
+          node scripts/check-update-files.mjs files mac

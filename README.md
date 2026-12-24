@@ -67,8 +67,9 @@ npx pnpm@10 exec electron-builder build --mac --publish=never
 ```
 
 Each platform's installer has to be built on that platform. Pushing a `v*.*.*`
-tag builds both in CI and attaches them to the release, along with the files
-installed copies update from.
+tag runs the tests, builds both in CI and puts them on a draft release, along
+with the files installed copies update from. Those are then downloaded again and
+checked. Nobody sees the release until the draft is published by hand.
 
 ### Signing, for whoever maintains this
 
@@ -92,8 +93,8 @@ launch.
 Every release build verifies itself afterwards, reading the signing authority
 back off the packaged app and asking Gatekeeper what it makes of the result. A
 signed-but-unnotarised app is indistinguishable from a notarised one inside the
-build, and only the second kind opens without a warning, so the build says which
-it produced rather than leaving it to be discovered on someone's machine.
+build, and only the second kind opens without a warning. With a certificate set,
+a build that is not notarised stops the release.
 
 The certificate expires on 23 January 2028. Builds notarised before then keep
 working afterwards, because the timestamp outlives the certificate, but new ones

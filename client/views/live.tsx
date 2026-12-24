@@ -6,7 +6,8 @@ import { type OnTag, Tags, sameSource, time } from "../shell/shared"
 
 type ChannelCardProps = {
 	channel: 1 | 2
-	info: ChannelInfo | undefined
+	// Undefined until the first answer, null when NTS has nothing for this one.
+	info: ChannelInfo | null | undefined
 	active: boolean
 	onPlay: () => void
 	onFromStart: (url: string) => void
@@ -30,7 +31,9 @@ export function ChannelCard(props: ChannelCardProps) {
 				<span className={css.cardBadge}>{channel}</span>
 			</div>
 			<div className={css.cardBody}>
-				<h2 className={css.cardTitle}>{now?.name ?? "Loading"}</h2>
+				<h2 className={css.cardTitle}>
+					{now?.name ?? (info === null ? `NTS ${channel}` : "Loading")}
+				</h2>
 				<div className={css.cardMeta}>
 					{now ? (
 						<>

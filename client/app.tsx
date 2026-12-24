@@ -166,7 +166,7 @@ export function NTS() {
 	const { preferences, updatePreferences } = usePreferences()
 	const isOffline = useOffline()
 	const live = useLiveInfo({ skip: isOffline })
-	const mix = useMixtapes()
+	const mix = useMixtapes(isOffline)
 
 	const channel = active?.kind === "channel" ? active.id : null
 	const recorded = recording?.show ?? null
@@ -741,8 +741,8 @@ export function NTS() {
 
 	// The tray menu, and the shortcut that works from other apps.
 	const saveable = active !== null || loadedShow !== null
-	const onAir1 = live.data?.channel1.now.name ?? ""
-	const onAir2 = live.data?.channel2.now.name ?? ""
+	const onAir1 = live.data?.channel1?.now.name ?? ""
+	const onAir2 = live.data?.channel2?.now.name ?? ""
 	useEffect(
 		function () {
 			const transport: Transport = {
@@ -924,7 +924,7 @@ export function NTS() {
 
 	return (
 		<>
-			<Splash hide={!live.loading || isOffline} />
+			<Splash hide={live.answered || isOffline} />
 			{/* Hidden rather than unmounted. The mini player is a different view of
 			    the same session, and tearing the shell down would drop the schedule,
 			    the search, the scroll position and everything else the moment

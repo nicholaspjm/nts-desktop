@@ -24,7 +24,7 @@ export function MixtapesView(props: MixtapesProps) {
 				<p className={css.empty}>Loading mixtapes…</p>
 			) : null}
 			{!loading && mixtapes.length === 0 ? (
-				<p className={css.empty}>Could not load mixtapes.</p>
+				<p className={css.empty}>Could not load mixtapes. Trying again shortly.</p>
 			) : null}
 			<div className={css.grid}>
 				{mixtapes.map(function (mixtape) {

@@ -27,6 +27,10 @@ export const world = {
 	replies: {} as Record<string, (...args: any[]) => any>,
 	// The buffered stream's own address, which can be down by itself.
 	hlsUp: true,
+	// NTS's own site, which the streams do not come from.
+	ntsUp: true,
+	// The schedule NTS sends, for a test that needs another one.
+	schedule: null as (() => object) | null,
 	// Players that load but never play, as for a deleted recording.
 	deadPlayers: false,
 	hls: [] as FakeHls[],
@@ -345,10 +349,11 @@ function slot(name: string, index: number, detailed: boolean) {
 	}
 }
 
-const channelData = (n: number) => ({
-	now: slot(`Morning ${n}`, 0, true),
-	next: slot(`Afternoon &amp; Tea ${n}`, 1, true),
-	next2: slot(`Evening ${n}`, 2, false),
+/** A channel's schedule, starting some hours after the usual one. */
+export const channelData = (n: number, later = 0) => ({
+	now: slot(`Morning ${n}`, later, true),
+	next: slot(`Afternoon &amp; Tea ${n}`, later + 1, true),
+	next2: slot(`Evening ${n}`, later + 2, false),
 })
 
 const MIXTAPES = ["Poolside", "Slow Focus"].map((title, i) => ({
@@ -405,6 +410,9 @@ function pageOf(url: string, count: number, make: (n: number) => object) {
 function answer(url: string): object {
 	const show = /\/shows\/([^/?]+)/.exec(url)?.[1]
 	if (url.endsWith("/live")) {
+		if (world.schedule) {
+			return world.schedule()
+		}
 		return { results: [channelData(1), channelData(2)] }
 	}
 	if (url.includes("/mixtapes")) {
@@ -436,7 +444,7 @@ function answer(url: string): object {
 async function fakeFetch(input: RequestInfo | URL) {
 	const url = String(input)
 	world.asked.push(url)
-	if (!world.up) {
+	if (!world.up || !world.ntsUp) {
 		throw new TypeError("Failed to fetch")
 	}
 	return new Response(JSON.stringify(answer(url)), { status: 200 })
@@ -572,6 +580,8 @@ export function resetWorld() {
 	world.listeners.clear()
 	world.up = true
 	world.hlsUp = true
+	world.ntsUp = true
+	world.schedule = null
 	world.deadPlayers = false
 	Object.defineProperty(navigator, "onLine", { value: true, configurable: true })
 }

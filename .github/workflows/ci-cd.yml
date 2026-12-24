@@ -1,6 +1,8 @@
 name: CI
 on:
   pull_request: {}
+  # A release runs these first.
+  workflow_call: {}
   push:
     branches:
       - main

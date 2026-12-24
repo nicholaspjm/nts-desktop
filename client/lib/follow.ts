@@ -28,7 +28,10 @@ export function useFollowAlerts(
 				return
 			}
 			for (const channel of [1, 2] as const) {
-				const now = (channel === 1 ? live.channel1 : live.channel2).now
+				const now = (channel === 1 ? live.channel1 : live.channel2)?.now
+				if (!now) {
+					continue
+				}
 				const key = `${now.showAlias} ${now.starts.toISOString()}`
 				const before = seen.current[channel]
 				if (before === key) {

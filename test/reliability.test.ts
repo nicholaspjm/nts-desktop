@@ -10,6 +10,7 @@ import { empty } from "~/lib/library"
 import {
 	barText,
 	closeApp,
+	goTo,
 	openApp,
 	playShow,
 	press,
@@ -17,7 +18,15 @@ import {
 	setNetwork,
 	wait,
 } from "./app"
-import { heard, recording, sentTo, widget, world } from "./fakes"
+import {
+	LIVE_START,
+	channelData,
+	heard,
+	recording,
+	sentTo,
+	widget,
+	world,
+} from "./fakes"
 
 const folder = mkdtempSync(path.join(os.tmpdir(), "nts-library-"))
 vi.mock("electron", () => ({ app: { getPath: () => folder } }))
@@ -117,6 +126,113 @@ describe("a recording that never plays", () => {
 		await press("Play")
 		await wait(2)
 		expect(widget()?.position).toBeGreaterThan(58)
+	})
+})
+
+const page = () => document.querySelector("main.content")?.textContent ?? ""
+const asked = (part: string) => world.asked.filter((u) => u.endsWith(part)).length
+const HOUR = 3_600_000
+
+describe("the schedule", () => {
+	test("is caught up after a long sleep, though NTS does not answer at first", async () => {
+		await openApp()
+		expect(page()).toContain("Morning 1")
+		// Asleep for ten hours: the clock moves on and no timer does.
+		vi.setSystemTime(LIVE_START + 10 * HOUR)
+		world.schedule = () => ({ results: [channelData(3, 10), channelData(4, 10)] })
+		world.ntsUp = false
+		await wait(35)
+		expect(page()).toContain("Morning 1")
+		world.ntsUp = true
+		await wait(20)
+		expect(page()).toContain("Morning 3")
+		expect(page()).toContain("Morning 4")
+		expect(page()).not.toContain("Morning 1")
+	})
+
+	test("moves to the right show by itself when NTS cannot be reached", async () => {
+		await openApp()
+		world.ntsUp = false
+		vi.setSystemTime(LIVE_START + 2 * HOUR)
+		await wait(35)
+		expect(page()).toContain("Evening 1")
+		expect(page()).not.toContain("Morning 1")
+	})
+
+	test("an outage is not met with a pile of requests", async () => {
+		await openApp({}, {}, {}, () => {
+			world.ntsUp = false
+		})
+		await wait(600)
+		expect(asked("/live")).toBeGreaterThan(8)
+		expect(asked("/live")).toBeLessThan(16)
+		expect(asked("/mixtapes")).toBeLessThan(16)
+	})
+
+	test("is asked for once and then left alone while all is well", async () => {
+		await openApp()
+		await wait(600)
+		expect(asked("/live")).toBe(1)
+		expect(asked("/mixtapes")).toBe(1)
+	})
+
+	for (const [what, missing] of [
+		["nothing at all for", undefined],
+		["an empty one for", {}],
+	] as const) {
+		test(`with ${what} one channel, the other still shows`, async () => {
+			await openApp({}, {}, {}, () => {
+				world.schedule = () => ({ results: [channelData(1), missing] })
+			})
+			expect(page()).toContain("Morning 1")
+			expect(page()).toContain("NTS 2")
+			expect(page()).not.toContain("Loading")
+			await press("2")
+			await wait(3)
+			hearing("nts2")
+			await goTo("Schedule")
+			expect(page()).toContain("Evening 1")
+			expect(page()).toContain("No schedule from NTS for this channel")
+			// And it turns up once NTS has it.
+			world.schedule = null
+			await wait(20)
+			expect(page()).toContain("Evening 2")
+		})
+	}
+
+	test("a channel that goes missing keeps what is still true", async () => {
+		await openApp()
+		world.schedule = () => ({ results: [channelData(1)] })
+		await wait(31 * 60)
+		expect(page()).toContain("Afternoon & Tea 2")
+	})
+})
+
+describe("mixtapes", () => {
+	test("opened with NTS out of reach, they load once it is back", async () => {
+		await openApp({}, {}, {}, () => {
+			world.ntsUp = false
+		})
+		await goTo("Mixtapes")
+		expect(page()).toContain("Could not load mixtapes")
+		world.ntsUp = true
+		await wait(16)
+		expect(page()).toContain("Poolside")
+	})
+
+	test("opened offline, they load as soon as there is a network", async () => {
+		await openApp({}, {}, {}, () => {
+			world.up = false
+			Object.defineProperty(navigator, "onLine", {
+				value: false,
+				configurable: true,
+			})
+		})
+		await wait(5)
+		await setNetwork(true)
+		await wait(1)
+		await goTo("Mixtapes")
+		expect(page()).toContain("Poolside")
 	})
 })
 

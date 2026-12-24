@@ -13,7 +13,7 @@ vi.mock("electron", () => ({
 import { serialise, writeJson } from "~/app/atomic"
 import * as history from "~/app/history"
 import * as preferences from "~/app/preferences"
-import { live } from "~/client/lib/live"
+import { type ChannelInfo, live } from "~/client/lib/live"
 import { type Action, type Playback, initial, reduce } from "~/client/lib/playback"
 import { sortResults } from "~/client/lib/search"
 import { artwork } from "~/lib/media"
@@ -88,7 +88,7 @@ describe("what NTS sends", () => {
 
 	test("the schedule reads, including slots with no details", async () => {
 		vi.setSystemTime(LIVE_START)
-		const { channel1 } = await live({})
+		const channel1 = (await live({})).channel1 as ChannelInfo
 		expect(channel1.schedule.map((s) => s.name)).toEqual([
 			"Morning 1",
 			"Afternoon & Tea 1",

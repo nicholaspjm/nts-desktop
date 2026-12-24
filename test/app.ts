@@ -33,11 +33,14 @@ export async function openApp(
 	preferences: Partial<Preferences> = {},
 	library: Partial<Library> = {},
 	replies: typeof world.replies = {},
+	// Anything already wrong with the outside world as the app opens.
+	before: () => void = () => {},
 ) {
 	vi.useFakeTimers({ now: LIVE_START })
 	resetWorld()
 	forgetEverything()
 	Object.assign(world.replies, replies)
+	before()
 	startClock()
 	const withLibrary = createElement(LibraryProvider, {
 		library,

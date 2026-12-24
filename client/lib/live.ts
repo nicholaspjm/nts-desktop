@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { FETCH_LIMIT, retryIn } from "./retry"
 import { useEvent } from "./use-event"
 
 import { artwork } from "~/lib/media"
@@ -30,12 +31,15 @@ export type ShowInfo = {
 	recorded: boolean
 }
 
+/** A channel is null while NTS has no usable schedule for it. */
 export type Info = {
-	channel1: ChannelInfo
-	channel2: ChannelInfo
+	channel1: ChannelInfo | null
+	channel2: ChannelInfo | null
 }
 export type InfoState = {
 	loading: boolean
+	// Whether the first request is over with, whichever way it went.
+	answered: boolean
 	data: Info | null
 	error: Error | null
 }
@@ -43,8 +47,6 @@ export type InfoState = {
 type LiveOptions = {
 	signal?: AbortSignal
 }
-
-const RETRY = 15_000
 
 // now, next, next2 … next17
 const SLOTS = [
@@ -61,18 +63,22 @@ export async function live(options: LiveOptions): Promise<Info> {
 
 	const content = await resp.json()
 
-	return {
-		channel1: channel(content.results[0]),
-		channel2: channel(content.results[1]),
+	const info = {
+		channel1: channel(content.results?.[0]),
+		channel2: channel(content.results?.[1]),
 	}
+	if (!info.channel1 && !info.channel2) {
+		throw new Error("no schedule for either channel")
+	}
+	return info
 }
 
 type ChannelData = Record<string, ShowData | undefined>
 
-function channel(data: ChannelData): ChannelInfo {
+function channel(data: ChannelData | undefined): ChannelInfo | null {
 	const schedule: ShowInfo[] = []
 	for (const slot of SLOTS) {
-		const entry = data[slot]
+		const entry = data?.[slot]
 		if (!entry) {
 			continue
 		}
@@ -85,7 +91,7 @@ function channel(data: ChannelData): ChannelInfo {
 	}
 
 	if (schedule.length === 0) {
-		throw new Error("no shows in channel schedule")
+		return null
 	}
 
 	return result({
@@ -95,20 +101,24 @@ function channel(data: ChannelData): ChannelInfo {
 	})
 }
 
+const over = (info: ChannelInfo) => info.now.ends.getTime() <= Date.now()
+
+/** Moves on to the show that is on now, however many have finished since. */
 function result(info: ChannelInfo): ChannelInfo {
-	if (info.now.ends.getTime() > Date.now()) {
+	const now = Date.now()
+	const at = info.schedule.findIndex((show) => show.ends.getTime() > now)
+	if (at < 1) {
 		return info
 	}
 
-	if (!info.next) {
-		return info
-	}
+	const schedule = info.schedule.slice(at)
+	return { now: schedule[0], next: schedule[1] ?? null, schedule }
+}
 
-	return {
-		now: info.next,
-		next: info.schedule[2] ?? null,
-		schedule: info.schedule.slice(1),
-	}
+/** What was known about a channel already, for as long as it is still true. */
+function stillOn(info: ChannelInfo | null | undefined): ChannelInfo | null {
+	const current = info ? result(info) : null
+	return current && !over(current) ? current : null
 }
 
 type RawTag = { id?: string; value?: string }
@@ -180,10 +190,14 @@ type Options = {
 export function useLiveInfo(options: Options): InfoState {
 	const [state, setState] = useState<InfoState>({
 		loading: true,
+		answered: false,
 		data: null,
 		error: null,
 	})
 	const abort = useRef<AbortController | null>(null)
+	const failures = useRef(0)
+	// When the schedule is next to be asked for, by the clock on the wall.
+	const due = useRef(Number.POSITIVE_INFINITY)
 
 	const load = useCallback(async function () {
 		abort.current?.abort()
@@ -199,22 +213,41 @@ export function useLiveInfo(options: Options): InfoState {
 
 		setState((state) => ({ ...state, loading: true, error: null }))
 
+		// A request made as the computer wakes can be left waiting for good, and
+		// nothing else is asked for while one is in flight.
+		let late = false
+		const limit = setTimeout(function () {
+			late = true
+			controller.abort()
+		}, FETCH_LIMIT)
+
 		try {
 			const data = await live({ signal: controller.signal })
 			if (controller.signal.aborted) {
 				return
 			}
-			setState({ loading: false, data, error: null })
+			setState((state) => ({
+				loading: false,
+				answered: true,
+				data: {
+					channel1: data.channel1 ?? stillOn(state.data?.channel1),
+					channel2: data.channel2 ?? stillOn(state.data?.channel2),
+				},
+				error: null,
+			}))
 		} catch (err) {
-			if (controller.signal.aborted) {
+			if (controller.signal.aborted && !late) {
 				return
 			}
 			// Keep whatever we last had on screen rather than blanking the app.
 			setState((state) => ({
 				...state,
 				loading: false,
+				answered: true,
 				error: err instanceof Error ? err : new Error(String(err)),
 			}))
+		} finally {
+			clearTimeout(limit)
 		}
 	}, [])
 
@@ -235,13 +268,13 @@ export function useLiveInfo(options: Options): InfoState {
 				if (!state.data) {
 					return state
 				}
-				return {
-					...state,
-					data: {
-						channel1: result(state.data.channel1),
-						channel2: result(state.data.channel2),
-					},
-				}
+				const { data } = state
+				const channel1 = data.channel1 && result(data.channel1)
+				const channel2 = data.channel2 && result(data.channel2)
+				// The same object when nothing moved on, so a retry redraws nothing.
+				return channel1 === data.channel1 && channel2 === data.channel2
+					? state
+					: { ...state, data: { channel1, channel2 } }
 			})
 			load()
 		},
@@ -250,37 +283,49 @@ export function useLiveInfo(options: Options): InfoState {
 
 	useEffect(
 		function () {
-			if (options.skip) {
-				return
-			}
-			// The first load failed, so there is no schedule to time the next one by.
-			// Without this the live page said "Loading" until the app was reopened.
-			if (!state.data && state.error) {
-				const again = setTimeout(load, RETRY)
-				return () => clearTimeout(again)
-			}
-
-			const now = Date.now()
-			const ch1 =
-				(state.data?.channel1.now.ends.getTime() ?? Number.POSITIVE_INFINITY) - now
-			const ch2 =
-				(state.data?.channel2.now.ends.getTime() ?? Number.POSITIVE_INFINITY) - now
-			const soonest = Math.min(ch1, ch2)
-			if (!Number.isFinite(soonest)) {
+			// Whatever comes of the request in flight runs this again.
+			if (options.skip || state.loading) {
 				return
 			}
 
-			if (soonest < 0) {
-				if (!state.data && !state.loading) {
+			const channels = [state.data?.channel1, state.data?.channel2]
+			const ends = channels.map((c) => c?.now.ends.getTime() ?? 0)
+			const known = ends.filter((time) => time > Date.now())
+			// When the next show starts, if that is known.
+			const soonest = Math.min(...known) - Date.now() + 500
+
+			// Without this a failed request after the computer woke left an old show
+			// on screen as the one on now, and nothing asked again.
+			let wait = soonest
+			if (state.error || known.length < channels.length) {
+				wait = Math.min(soonest, retryIn(failures.current))
+				failures.current += 1
+			} else {
+				failures.current = 0
+			}
+
+			due.current = Date.now() + wait
+			const t = setTimeout(next, wait)
+			return function () {
+				due.current = Number.POSITIVE_INFINITY
+				clearTimeout(t)
+			}
+		},
+		[next, state.data, state.error, state.loading, options.skip],
+	)
+
+	// A timer stands still while the computer sleeps, so the one above can go off
+	// hours late. This notices within half a minute of waking.
+	useEffect(
+		function () {
+			const check = setInterval(function () {
+				if (Date.now() > due.current + 2000) {
 					next()
 				}
-				return
-			}
-
-			const t = setTimeout(next, soonest + 500)
-			return () => clearTimeout(t)
+			}, 30_000)
+			return () => clearInterval(check)
 		},
-		[next, load, state.data, state.error, state.loading, options.skip],
+		[next],
 	)
 
 	useEvent("open", async function () {
@@ -289,6 +334,7 @@ export function useLiveInfo(options: Options): InfoState {
 
 	return {
 		loading: state.loading,
+		answered: state.answered,
 		data: state.data,
 		error: state.error,
 	}
