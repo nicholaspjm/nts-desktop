@@ -154,13 +154,20 @@ describe("the library file", () => {
 	}
 
 	// Each test starts the app afresh, with nothing remembered from the last.
+	let last: typeof import("~/app/library") | null = null
+	const start = async () => {
+		last = await import("~/app/library")
+		return last
+	}
 	beforeEach(async () => {
+		// Writes happen in turn, so once this one is done so is the backup that
+		// the last test may have left running.
+		await last?.write(empty())
 		vi.resetModules()
 		for (const name of await fs.readdir(folder)) {
-			await fs.unlink(path.join(folder, name))
+			await fs.rm(path.join(folder, name), { force: true })
 		}
 	})
-	const start = () => import("~/app/library")
 	const put = (...names: string[]) =>
 		fs.writeFile(file, JSON.stringify({ ...empty(), shows: names.map(show) }))
 
