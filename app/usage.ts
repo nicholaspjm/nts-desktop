@@ -21,9 +21,8 @@ import { serialise, writeJson } from "./atomic"
  * worth a listener noticing.
  */
 
-// Empty until there is somewhere to send it, and while it is, nothing is
-// collected or stored at all.
-const ADDRESS = ""
+// Where it goes. Emptied, nothing is asked, collected or stored: do that in a fork.
+const ADDRESS = "https://nts-desktop-usage.nicholaspjm.workers.dev"
 
 // Working on the app is not using it, so only installed copies report. The
 // variable is for trying this out against a server on this computer.

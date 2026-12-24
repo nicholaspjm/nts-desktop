@@ -434,6 +434,17 @@ export class NTSApplication {
 
 		windowState.remember(this.window, () => this.mini)
 
+		// It may be a while before anyone is back, if they come back at all. The
+		// wait lets the page say how long it was looked at first.
+		const away = () => {
+			this.send("away", null)
+			setTimeout(() => void usage.flush(), 1000)
+		}
+		this.window.on("hide", away)
+		this.window.on("minimize", away)
+		this.window.on("restore", () => this.send("open", null))
+		this.window.on("show", () => this.send("open", null))
+
 		const prefs = await preferences.read()
 		await usage.start({
 			counts: prefs.counts && prefs.noticeSeen,
@@ -471,7 +482,7 @@ export class NTSApplication {
 	}
 
 	isOpen() {
-		return this.window.isVisible()
+		return this.window.isVisible() && !this.window.isMinimized()
 	}
 
 	/**
@@ -568,8 +579,6 @@ export class NTSApplication {
 
 	close() {
 		setTimeout(() => this.window.hide(), 10)
-		// It may be a while before anyone is back, if they come back at all.
-		void usage.flush()
 	}
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
