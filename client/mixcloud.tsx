@@ -152,7 +152,7 @@ export function Mixcloud(props: Props) {
 		[volume, widget],
 	)
 
-	if (!show) {
+	if (!show?.source) {
 		return null
 	}
 

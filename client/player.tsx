@@ -1,5 +1,5 @@
 import Hls from "hls.js"
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 export type PlayerStatus =
 	| "idle"
@@ -25,12 +25,16 @@ type Props = {
 // reconnects.
 const STALL_TIMEOUT = 10_000
 const STALL_POLL = 2_000
+// The clock ticks several times a second, so this recent means still audible.
+const ADVANCING = 3_000
+// Pause before asking a failing server again, so a dead one is not hammered.
+const LOAD_RETRY = 2_000
 const BACKOFF_MIN = 1_000
 const BACKOFF_MAX = 30_000
 
 // MEDIA_ERR_SRC_NOT_SUPPORTED. A transient CDN hiccup can surface this way, so
-// don't give up on the first one, but a source the browser genuinely cannot
-// decode will never succeed and must not be retried forever.
+// don't call it broken on the first one. After this many in a row the app says
+// the stream is unavailable and only checks back now and then.
 const ERR_SRC_NOT_SUPPORTED = 4
 const MAX_FORMAT_FAILURES = 5
 
@@ -87,6 +91,10 @@ export function Player(props: Props) {
 	const progressedAt = useRef(0)
 	const position = useRef(0)
 
+	const hls = useRef<Hls | null>(null)
+	// Bumped to throw the HLS connection away and build another.
+	const [generation, setGeneration] = useState(0)
+
 	const clearRetry = useCallback(function () {
 		if (retry.current !== null) {
 			clearTimeout(retry.current)
@@ -101,15 +109,15 @@ export function Player(props: Props) {
 				return
 			}
 
-			// Nothing to gain from hammering a source that cannot be decoded.
-			if (formatFailures.current >= MAX_FORMAT_FAILURES) {
-				report("failed")
-				return
-			}
+			// A server that is down looks exactly like a source that cannot be
+			// decoded, so this says so but goes on asking, slowly. Giving up meant a
+			// long outage needed someone to come and press play.
+			const failing = formatFailures.current >= MAX_FORMAT_FAILURES
+			report(failing ? "failed" : "reconnecting")
 
-			report("reconnecting")
-
-			const wait = Math.min(BACKOFF_MIN * 2 ** attempts.current, BACKOFF_MAX)
+			const wait = failing
+				? BACKOFF_MAX
+				: Math.min(BACKOFF_MIN * 2 ** attempts.current, BACKOFF_MAX)
 			attempts.current += 1
 
 			retry.current = setTimeout(function () {
@@ -124,16 +132,11 @@ export function Player(props: Props) {
 				progressedAt.current = Date.now()
 				position.current = 0
 
-				// hls.js manages its own source; only the direct path swaps URLs.
+				// Playing the element again does nothing for HLS: once hls.js has given
+				// up on the playlist there is nothing behind it. It has to be rebuilt.
 				if (isHls(src)) {
-					audio.play().then(
-						() => {
-							reconnecting.current = false
-						},
-						() => {
-							reconnecting.current = false
-						},
-					)
+					reconnecting.current = false
+					setGeneration((n) => n + 1)
 					return
 				}
 
@@ -188,6 +191,7 @@ export function Player(props: Props) {
 	// hls.js only for playlist sources. Chromium cannot play HLS natively, and
 	// the direct MP3 path must stay exactly as it was, so this attaches nothing
 	// at all unless the source is a playlist.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: generation is what asks for a rebuild
 	useEffect(
 		function () {
 			const audio = ref.current
@@ -208,7 +212,8 @@ export function Player(props: Props) {
 			// radio without gaps, and being a minute behind the live edge costs
 			// nothing, whereas running two seconds ahead of trouble costs the
 			// listener every time the network stutters.
-			const hls = new Hls({
+			let retryLoad: ReturnType<typeof setTimeout> | null = null
+			const instance = new Hls({
 				enableWorker: true,
 				enableWebVTT: false,
 				enableIMSC1: false,
@@ -232,29 +237,40 @@ export function Player(props: Props) {
 				fragLoadingMaxRetry: 8,
 				fragLoadingRetryDelay: 500,
 			})
-			hls.loadSource(src)
-			hls.attachMedia(audio)
-			hls.on(Hls.Events.MANIFEST_PARSED, function () {
+			hls.current = instance
+			instance.loadSource(src)
+			instance.attachMedia(audio)
+			instance.on(Hls.Events.MANIFEST_PARSED, function () {
 				audio.play().catch(() => {})
 			})
-			hls.on(Hls.Events.ERROR, function (_evt, data) {
+			instance.on(Hls.Events.ERROR, function (_evt, data) {
 				if (!data.fatal) {
 					return
 				}
-				// Let hls.js try its own recovery first; the watchdog is still
-				// watching currentTime and will step in if it stays stuck.
+				// Keep asking while the buffer plays out: there is up to a minute of
+				// audio in hand and most drops are over well before it is gone. If the
+				// clock does stop, the watchdog rebuilds the connection.
 				if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-					hls.startLoad()
+					if (retryLoad === null) {
+						retryLoad = setTimeout(function () {
+							retryLoad = null
+							instance.startLoad()
+						}, LOAD_RETRY)
+					}
 				} else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-					hls.recoverMediaError()
+					instance.recoverMediaError()
 				}
 			})
 
 			return function () {
-				hls.destroy()
+				if (retryLoad !== null) {
+					clearTimeout(retryLoad)
+				}
+				hls.current = null
+				instance.destroy()
 			}
 		},
-		[src, playing],
+		[src, playing, generation],
 	)
 
 	useEffect(
@@ -318,6 +334,12 @@ export function Player(props: Props) {
 				attempts.current = 0
 				formatFailures.current = 0
 				clearRetry()
+				// Still playing from the buffer. Reconnecting would cut off audio that
+				// was never interrupted, so only the loading is resumed.
+				if (Date.now() - progressedAt.current < ADVANCING) {
+					hls.current?.startLoad()
+					return
+				}
 				reconnect()
 			}
 

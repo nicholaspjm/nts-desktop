@@ -1,27 +1,102 @@
-.help {
+.backdrop {
 	position: fixed;
-	top: 0;
-	bottom: 0;
-	left: 0;
-	right: 0;
-	background: var(--nts-black);
-	color: var(--nts-text);
-	opacity: 1;
-	transition: opacity 500ms;
-
-	font-size: 0.75rem;
-	padding: 0.5rem;
-	overflow-y: auto;
-
+	inset: 0;
 	z-index: 1001;
+	background: rgba(0, 0, 0, 0.72);
+	display: grid;
+	place-items: center;
+	padding: 24px;
 }
 
-.hide {
-	opacity: 0;
-	pointer-events: none;
+.help {
+	width: 100%;
+	max-width: 520px;
+	max-height: 100%;
+	overflow-y: auto;
+	box-sizing: border-box;
+	background: var(--nts-panel);
+	border: 1px solid var(--nts-line);
+	padding: 20px 24px 22px;
+	font-size: 14px;
+	line-height: 1.4;
+	color: var(--nts-text-dim);
 }
 
-.help p {
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.help h1 {
+	font-size: 22px;
 	margin: 0;
-	margin-bottom: 0.5rem;
+	color: var(--nts-text);
+}
+
+.help h2 {
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.12em;
+	color: var(--nts-text-muted);
+	margin: 20px 0 8px;
+}
+
+.head button {
+	appearance: none;
+	font: inherit;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	border: 1px solid var(--nts-line);
+	background: none;
+	color: var(--nts-text);
+	padding: 5px 11px;
+	cursor: pointer;
+}
+
+.head button:hover {
+	border-color: var(--nts-text-faint);
+}
+
+.help dl {
+	margin: 0;
+}
+
+.help dl > div {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 4px 0;
+}
+
+.help dt {
+	flex: none;
+	width: 74px;
+	display: flex;
+	gap: 5px;
+}
+
+.help dd {
+	margin: 0;
+}
+
+.help kbd {
+	font: inherit;
+	font-size: 12px;
+	min-width: 14px;
+	text-align: center;
+	color: var(--nts-text);
+	background: var(--nts-surface);
+	border: 1px solid var(--nts-line-strong);
+	padding: 1px 6px;
+}
+
+.help ul {
+	margin: 0;
+	padding-left: 16px;
+}
+
+.help li {
+	padding: 2px 0;
 }

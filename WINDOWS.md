@@ -33,8 +33,8 @@ It's a tray app with no taskbar entry. Windows 11 hides new tray icons in the
 `Settings > Personalisation > Taskbar > Other system tray icons` and enable
 **NTS Desktop**.
 
-`Ctrl+N` toggles the player window from anywhere, regardless of where the tray
-icon has ended up.
+Opening the app again from the Start Menu or desktop shortcut brings the window
+back, wherever the tray icon has ended up.
 
 ## What had to change, and why
 
@@ -51,20 +51,6 @@ icon has ended up.
   display Electron reports, detects whether the taskbar is top or bottom, and
   clamps to the work area.
 - **No Windows build target.** `electron-builder.yml` only had a `mac:` block.
-
-## Live tracklists are disabled in local builds
-
-The live tracklist feature (an NTS Supporter perk) needs `FIREBASE_CONFIG`,
-which upstream stores in a **git-crypt encrypted `.env`**. Nobody outside the
-maintainer can decrypt it.
-
-`scripts/build.mjs` detects this and substitutes an inert config so the
-module-level `initializeApp`/`getFirestore` calls don't throw at import time. It
-also sets `FIREBASE_AVAILABLE=false`, which gates the Firestore subscription.
-Without that gate, Firestore retries `PERMISSION_DENIED` indefinitely in the
-background for as long as the app is open.
-
-Everything else, live streams included, works without it.
 
 ## Playback reconnection
 

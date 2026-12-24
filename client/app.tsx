@@ -58,6 +58,7 @@ import {
 	NowPlayingBar,
 	ScheduleView,
 	SearchView,
+	SettingsView,
 	type Source,
 	TitleBar,
 	type View,
@@ -96,6 +97,7 @@ const BACK_LABELS: Record<View, string> = {
 	search: "Search",
 	history: "History",
 	archive: "Search",
+	settings: "Settings",
 }
 
 export function App() {
@@ -202,23 +204,17 @@ export function NTS() {
 		[active, mixtape, preferences.mixtapeFormat, preferences.liveDelivery],
 	)
 
-	const play = useCallback(
-		function (source: Source) {
-			if (isOffline) {
-				return
-			}
-			// The archive player's length and position belong to the show that was
-			// playing, and the scrub bar keys off the length. Left set, a live
-			// channel inherited a slider for something no longer playing.
-			setArchivePlaying(false)
-			setArchiveLive(false)
-			setPosition(0)
-			setDuration(0)
-			setActive(source)
-			setLastPlayed(source)
-		},
-		[isOffline],
-	)
+	const play = useCallback(function (source: Source) {
+		// The archive player's length and position belong to the show that was
+		// playing, and the scrub bar keys off the length. Left set, a live
+		// channel inherited a slider for something no longer playing.
+		setArchivePlaying(false)
+		setArchiveLive(false)
+		setPosition(0)
+		setDuration(0)
+		setActive(source)
+		setLastPlayed(source)
+	}, [])
 
 	const stop = useCallback(function () {
 		setActive(null)
@@ -329,6 +325,22 @@ export function NTS() {
 		[active, mixtape, live.data],
 	)
 
+	// A recording counts once it can be heard. It used to be written down when its
+	// page was opened, which filled the list with shows nobody had played.
+	useEffect(
+		function () {
+			if (!archiveLive || !playingShow) {
+				return
+			}
+			electron.send("history-add", {
+				name: playingShow.name,
+				kind: "archive",
+				url: playingShow.url,
+			})
+		},
+		[archiveLive, playingShow],
+	)
+
 	// Re-read when the list has actually changed, rather than when something was
 	// merely asked for. This used to bump the key straight after sending, which
 	// reads the file back before the main process has written to it, and it never
@@ -345,15 +357,6 @@ export function NTS() {
 			electron.send("playing", channel ?? (active ? "mixtape" : null))
 		},
 		[channel, active],
-	)
-
-	useEffect(
-		function () {
-			if (isOffline) {
-				setActive(null)
-			}
-		},
-		[isOffline],
 	)
 
 	useKeydown(" ", toggle, [toggle])
@@ -866,7 +869,7 @@ export function NTS() {
 
 	return (
 		<>
-			<Splash hide={!live.loading} />
+			<Splash hide={!live.loading || isOffline} />
 			{/* Hidden rather than unmounted. The mini player is a different view of
 			    the same session, and tearing the shell down would drop the schedule,
 			    the search, the scroll position and everything else the moment
@@ -897,8 +900,10 @@ export function NTS() {
 					view={view}
 					onView={setView}
 					hasArchive={Boolean(show) || opening !== null}
+					onHelp={() => setIsShowingHelp(true)}
 				/>
 				<main className={css.content}>
+					<Offline hide={!isOffline} />
 					{view === "live" ? (
 						<LiveView
 							live={live.data}
@@ -939,17 +944,34 @@ export function NTS() {
 								loading={mix.loading}
 								source={active}
 								onSelect={setOpenMixtape}
+								onPlay={(alias) => play({ kind: "mixtape", alias })}
+								onStop={stop}
 							/>
 						)
 					) : null}
-					{view === "schedule" ? <ScheduleView live={live.data} /> : null}
+					{view === "schedule" ? (
+						<ScheduleView live={live.data} onOpen={openArchive} />
+					) : null}
+					{view === "settings" ? (
+						<SettingsView
+							outputs={outputs}
+							outputDevice={preferences.outputDevice}
+							onOutputDevice={setOutputDevice}
+							onRefreshOutputs={refreshOutputs}
+							liveDelivery={preferences.liveDelivery}
+							onLiveDelivery={setLiveDelivery}
+							mixtapeFormat={preferences.mixtapeFormat}
+							onMixtapeFormat={setMixtapeFormat}
+							update={update}
+							onAction={handleMenu}
+						/>
+					) : null}
 					{view === "history" ? (
 						<HistoryView
 							entries={history}
 							onOpen={openArchive}
 							onClear={() => {
 								electron.send("history-clear")
-								setHistoryKey((k) => k + 1)
 							}}
 						/>
 					) : null}
@@ -1012,6 +1034,7 @@ export function NTS() {
 						setVolume(v)
 					}}
 					onMute={() => setMuted((m) => !m)}
+					sleep={sleep}
 					onExpand={() => setIsFullScreen(true)}
 				/>
 			</div>
@@ -1028,27 +1051,19 @@ export function NTS() {
 					health={health}
 					detailed={detailedStream}
 					onDetailed={setDetailedStream}
-					outputs={outputs}
-					outputDevice={preferences.outputDevice}
-					onOutputDevice={setOutputDevice}
-					onRefreshOutputs={refreshOutputs}
-					mixtapeFormat={preferences.mixtapeFormat}
-					onMixtapeFormat={setMixtapeFormat}
-					canChooseFormat={Boolean(mixtape?.streamAac)}
-					liveDelivery={preferences.liveDelivery}
-					onLiveDelivery={setLiveDelivery}
-					sleepRemaining={sleep.remaining}
-					onSleep={sleep.set}
-					onCancelSleep={sleep.cancel}
+					sleep={sleep}
 					outputSampleRate={outputSampleRate}
 					casting={armed}
 					archive={archivePlaying ? playingShow : null}
 					onOpenUrl={(url) => electron.send("open-external", url)}
 					status={displayStatus}
 					playing={playing}
-					volume={preferences.volume}
+					volume={muted ? 0 : preferences.volume}
 					onToggle={toggle}
-					onVolume={setVolume}
+					onVolume={(v) => {
+						setMuted(false)
+						setVolume(v)
+					}}
 					onShowPage={(alias) =>
 						electron.send("open-external", `https://www.nts.live/shows/${alias}`)
 					}
@@ -1110,7 +1125,6 @@ export function NTS() {
 				/>
 			)}
 
-			<Offline hide={!isOffline} />
 			<Help hide={!isShowingHelp} onHide={() => setIsShowingHelp(false)} />
 		</>
 	)

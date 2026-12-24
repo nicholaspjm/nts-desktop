@@ -1,4 +1,4 @@
-import classnames from "classnames"
+import { useEffect, useRef } from "react"
 
 import css from "./help.module.css"
 
@@ -7,32 +7,85 @@ type Props = {
 	onHide: () => void
 }
 
+const KEYS: [string[], string][] = [
+	[["Space"], "Play or stop"],
+	[["1", "2"], "Play or stop a live channel"],
+	[["+", "-"], "Volume up or down (the up and down arrows work too)"],
+	[["M"], "Mute"],
+	[["F"], "Full screen"],
+	[["N"], "Mini player"],
+	[["Esc"], "Go back"],
+	[["?"], "Show or hide this"],
+]
+
+const TIPS = [
+	"The moon by the volume is a sleep timer. It fades out before it stops.",
+	"Click the artwork in the bar for full screen, stream details and the tracklist.",
+	"Click any show in the schedule to open it. Repeats marked (R) can be played now.",
+	"Paste an nts.live show link into Search to open it.",
+	"Closing the window keeps the radio playing. Open the app again to bring it back.",
+]
+
 export function Help(props: Props) {
-	const { hide } = props
+	const { hide, onHide } = props
+	const close = useRef<HTMLButtonElement | null>(null)
+
+	// Focus moves in on opening and back out on closing, so the keyboard is never
+	// left acting on something behind this.
+	useEffect(
+		function () {
+			if (hide) {
+				return
+			}
+			const before = document.activeElement as HTMLElement | null
+			close.current?.focus()
+			return () => before?.focus?.()
+		},
+		[hide],
+	)
+
+	if (hide) {
+		return null
+	}
+
 	return (
-		<div className={classnames(css.help, hide && css.hide)}>
-			<p>
-				Use the sidebar to move between the live channels, the Infinite Mixtapes and
-				the schedule.
-			</p>
-			<p>
-				Press 1 or 2 to play or stop a live channel.
-				<br />
-				The spacebar starts and stops whatever is selected.
-			</p>
-			<p>
-				Use + and - or the up and down arrows to change the volume.
-				<br />M mutes, F fills the screen, N shrinks to the mini player.
-				<br />
-				Escape backs out of whichever of those you are in.
-				<br />
-				Ctrl + N shows the window from anywhere.
-			</p>
-			<p>
-				The bar at the bottom shows connection status. Dropped streams reconnect on
-				their own.
-			</p>
-			<p>Press ? to hide this help.</p>
+		<div
+			className={css.backdrop}
+			onMouseDown={(evt) => {
+				if (evt.target === evt.currentTarget) {
+					onHide()
+				}
+			}}
+		>
+			<div className={css.help} role="dialog" aria-modal="true" aria-label="Help">
+				<div className={css.head}>
+					<h1>Help</h1>
+					<button type="button" ref={close} onClick={onHide}>
+						Close
+					</button>
+				</div>
+
+				<h2>Keyboard</h2>
+				<dl>
+					{KEYS.map(([keys, what]) => (
+						<div key={what}>
+							<dt>
+								{keys.map((k) => (
+									<kbd key={k}>{k}</kbd>
+								))}
+							</dt>
+							<dd>{what}</dd>
+						</div>
+					))}
+				</dl>
+
+				<h2>Good to know</h2>
+				<ul>
+					{TIPS.map((tip) => (
+						<li key={tip}>{tip}</li>
+					))}
+				</ul>
+			</div>
 		</div>
 	)
 }

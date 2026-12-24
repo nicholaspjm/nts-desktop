@@ -85,9 +85,12 @@ export async function add(
 }
 
 export async function clear(): Promise<void> {
-	try {
-		await fs.unlink(filename)
-	} catch {
-		// Nothing written yet.
-	}
+	// Queued like the adds, so one already waiting cannot bring the list back.
+	await queue(async function () {
+		try {
+			await fs.unlink(filename)
+		} catch {
+			// Nothing written yet.
+		}
+	})
 }

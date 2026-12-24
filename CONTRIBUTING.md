@@ -42,11 +42,6 @@ npx pnpm@10 start
 Versions are pinned in `.tool-versions`. Nothing needs installing globally, and
 a plain clone builds without any credentials.
 
-One thing that will look broken and is not: the live tracklist for the current
-show comes from an NTS Supporter account, and the credentials for it are
-encrypted in this repo. Without them the app runs normally and simply does not
-show that tracklist. Everything else works.
-
 ## Before opening a pull request
 
 CI runs three checks, and they are quick to run yourself:

@@ -165,7 +165,7 @@ export function Soundcloud(props: Props) {
 		[volume],
 	)
 
-	if (!show) {
+	if (!show?.source) {
 		return null
 	}
 

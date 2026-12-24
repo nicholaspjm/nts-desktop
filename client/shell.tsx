@@ -1,11 +1,11 @@
 import classnames from "classnames"
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 
 import logo from "../logos/nts.svg"
 
 import type { ShowInfo as ArchiveShow } from "../app/show"
 import type { CastDevice, CastStatus } from "./lib/cast"
-import type { HistoryEntry, UpdateState } from "./lib/controls"
+import type { HistoryEntry, SleepTimer, UpdateState } from "./lib/controls"
 import type { ExploreFilters, ExploreState, Taxonomy } from "./lib/explore"
 import type { ChannelInfo, Info, ShowInfo } from "./lib/live"
 import type { Mixtape } from "./lib/mixtapes"
@@ -66,6 +66,7 @@ export type View =
 	| "search"
 	| "archive"
 	| "history"
+	| "settings"
 
 export type MenuAction =
 	| "schedule"
@@ -197,8 +198,8 @@ export function TitleBar(props: TitleBarProps) {
 	)
 
 	const items: Array<{ id: MenuAction; label: string }> = [
-		{ id: "explore", label: "Explore on NTS" },
-		{ id: "schedule", label: "Full schedule" },
+		{ id: "explore", label: "Explore on nts.live" },
+		{ id: "schedule", label: "Schedule on nts.live" },
 		{ id: "report-problem", label: "Report a problem" },
 		{ id: "open-logs", label: "Show crash log" },
 		{ id: "reload", label: "Reload" },
@@ -386,10 +387,11 @@ type NavProps = {
 	view: View
 	onView: (view: View) => void
 	hasArchive: boolean
+	onHelp: () => void
 }
 
 export function Nav(props: NavProps) {
-	const { view, onView } = props
+	const { view, onView, onHelp } = props
 
 	const items: Array<{ id: View; label: string }> = [
 		{ id: "live", label: "Live" },
@@ -416,6 +418,7 @@ export function Nav(props: NavProps) {
 						className={classnames(css.navItem, {
 							[css.navItemActive]: view === item.id,
 						})}
+						aria-current={view === item.id ? "page" : undefined}
 						onClick={() => onView(item.id)}
 					>
 						{item.label}
@@ -423,6 +426,23 @@ export function Nav(props: NavProps) {
 				)
 			})}
 			<div className={css.navSpacer} />
+			<button
+				type="button"
+				className={classnames(css.navItem, css.navItemSmall, {
+					[css.navItemActive]: view === "settings",
+				})}
+				aria-current={view === "settings" ? "page" : undefined}
+				onClick={() => onView("settings")}
+			>
+				Settings
+			</button>
+			<button
+				type="button"
+				className={classnames(css.navItem, css.navItemSmall)}
+				onClick={onHelp}
+			>
+				Help
+			</button>
 		</nav>
 	)
 }
@@ -583,6 +603,8 @@ type MixtapesProps = {
 	loading: boolean
 	source: Source | null
 	onSelect: (alias: string) => void
+	onPlay: (alias: string) => void
+	onStop: () => void
 }
 
 type ExploreProps = {
@@ -645,6 +667,7 @@ export function ExploreView(props: ExploreProps) {
 								className={classnames(css.filterChip, {
 									[css.filterChipOn]: filters.mood === mood.id,
 								})}
+								aria-pressed={filters.mood === mood.id}
 								onClick={() => toggleMood(mood.id)}
 								title={mood.description || mood.name}
 							>
@@ -666,6 +689,7 @@ export function ExploreView(props: ExploreProps) {
 								className={classnames(css.filterChip, {
 									[css.filterChipOn]: filters.genres.includes(genre.id),
 								})}
+								aria-pressed={filters.genres.includes(genre.id)}
 								onClick={() => toggleGenre(genre.id)}
 							>
 								{genre.name}
@@ -688,6 +712,7 @@ export function ExploreView(props: ExploreProps) {
 										className={classnames(css.filterChip, css.filterChipSub, {
 											[css.filterChipOn]: filters.genres.includes(sub.id),
 										})}
+										aria-pressed={filters.genres.includes(sub.id)}
 										onClick={() => toggleGenre(sub.id)}
 									>
 										{sub.name}
@@ -774,7 +799,7 @@ export function ExploreView(props: ExploreProps) {
 }
 
 export function MixtapesView(props: MixtapesProps) {
-	const { mixtapes, loading, source, onSelect } = props
+	const { mixtapes, loading, source, onSelect, onPlay, onStop } = props
 
 	return (
 		<>
@@ -792,28 +817,42 @@ export function MixtapesView(props: MixtapesProps) {
 						alias: mixtape.alias,
 					})
 					return (
-						<button
-							key={mixtape.alias}
-							type="button"
-							className={classnames(css.tile, { [css.tileActive]: active })}
-							onClick={() => onSelect(mixtape.alias)}
-						>
-							<div
-								className={css.tileArt}
-								style={
-									mixtape.image
-										? { backgroundImage: `url(${mixtape.image})` }
-										: undefined
-								}
-							/>
-							<div className={css.tileBody}>
-								<h2 className={css.tileTitle}>
-									{active ? "▍ " : ""}
-									{mixtape.title}
-								</h2>
-								<p className={css.tileSub}>{mixtape.subtitle}</p>
+						// The play button sits over the tile rather than in it, since one
+						// button cannot contain another.
+						<div key={mixtape.alias} className={css.tileWrap}>
+							<button
+								type="button"
+								className={classnames(css.tile, { [css.tileActive]: active })}
+								onClick={() => onSelect(mixtape.alias)}
+							>
+								<div
+									className={css.tileArt}
+									style={
+										mixtape.image
+											? { backgroundImage: `url(${mixtape.image})` }
+											: undefined
+									}
+								/>
+								<div className={css.tileBody}>
+									<h2 className={css.tileTitle}>
+										{active ? "▍ " : ""}
+										{mixtape.title}
+									</h2>
+									<p className={css.tileSub}>{mixtape.subtitle}</p>
+								</div>
+							</button>
+							<div className={css.tilePlayArea}>
+								<button
+									type="button"
+									className={classnames(css.tilePlay, { [css.tilePlayOn]: active })}
+									aria-label={`${active ? "Stop" : "Play"} ${mixtape.title}`}
+									title={active ? "Stop" : "Play"}
+									onClick={() => (active ? onStop() : onPlay(mixtape.alias))}
+								>
+									<PlayButton playing={active} className={css.tilePlayGlyph} />
+								</button>
 							</div>
-						</button>
+						</div>
 					)
 				})}
 			</div>
@@ -823,22 +862,63 @@ export function MixtapesView(props: MixtapesProps) {
 
 type ScheduleProps = {
 	live: Info | null
+	onOpen: (url: string) => void
 }
 
-function ScheduleColumn(props: { title: string; shows: ShowInfo[] }) {
-	const { title, shows } = props
+/** "Tomorrow", or the weekday, for a show that is not on today. */
+function dayName(date: Date): string {
+	const tomorrow = new Date()
+	tomorrow.setDate(tomorrow.getDate() + 1)
+	return date.toDateString() === tomorrow.toDateString()
+		? "Tomorrow"
+		: date.toLocaleDateString([], { weekday: "long" })
+}
+
+function ScheduleColumn(props: {
+	title: string
+	shows: ShowInfo[]
+	onOpen: (url: string) => void
+}) {
+	const { title, shows, onOpen } = props
 	return (
 		<section>
 			<h1 className={css.heading}>{title}</h1>
 			{shows.map(function (show, i) {
-				return (
-					<div
-						key={`${show.showAlias}-${show.starts.toISOString()}`}
-						className={classnames(css.row, { [css.rowNow]: i === 0 })}
-					>
-						<span className={css.rowTime}>{time(show.starts)}</span>
+				const key = `${show.showAlias}-${show.starts.toISOString()}`
+				const before = shows[i - 1]
+				const newDay =
+					before && before.starts.toDateString() !== show.starts.toDateString()
+				const row = (
+					<>
+						<span className={css.rowTime}>
+							{i === 0 ? "On now" : time(show.starts)}
+						</span>
 						<span className={css.rowName}>{show.name}</span>
-					</div>
+					</>
+				)
+				return (
+					<Fragment key={key}>
+						{newDay ? <h2 className={css.rowDay}>{dayName(show.starts)}</h2> : null}
+						{show.url ? (
+							<button
+								type="button"
+								className={classnames(css.row, css.rowButton, {
+									[css.rowNow]: i === 0,
+								})}
+								title="Open this show"
+								onClick={() => onOpen(show.url)}
+							>
+								{row}
+								<span className={css.rowArrow} aria-hidden="true">
+									→
+								</span>
+							</button>
+						) : (
+							<div className={classnames(css.row, { [css.rowNow]: i === 0 })}>
+								{row}
+							</div>
+						)}
+					</Fragment>
 				)
 			})}
 		</section>
@@ -846,7 +926,7 @@ function ScheduleColumn(props: { title: string; shows: ShowInfo[] }) {
 }
 
 export function ScheduleView(props: ScheduleProps) {
-	const { live } = props
+	const { live, onOpen } = props
 
 	if (!live) {
 		return <p className={css.empty}>Loading schedule…</p>
@@ -854,8 +934,16 @@ export function ScheduleView(props: ScheduleProps) {
 
 	return (
 		<div className={css.scheduleCols}>
-			<ScheduleColumn title="Channel 1" shows={live.channel1.schedule} />
-			<ScheduleColumn title="Channel 2" shows={live.channel2.schedule} />
+			<ScheduleColumn
+				title="Channel 1"
+				shows={live.channel1.schedule}
+				onOpen={onOpen}
+			/>
+			<ScheduleColumn
+				title="Channel 2"
+				shows={live.channel2.schedule}
+				onOpen={onOpen}
+			/>
 		</div>
 	)
 }
@@ -1169,6 +1257,35 @@ function Transport(props: TransportProps) {
 	)
 }
 
+/** A show's own page, and wherever its audio is hosted. */
+function SourceLinks(props: { show: ArchiveShow; onOpen: (url: string) => void }) {
+	const { show, onOpen } = props
+	const source = show.source
+
+	return (
+		<>
+			{show.url ? (
+				<button
+					type="button"
+					className={css.button}
+					onClick={() => onOpen(show.url)}
+				>
+					Open on NTS
+				</button>
+			) : null}
+			{source ? (
+				<button
+					type="button"
+					className={css.button}
+					onClick={() => onOpen(source.url)}
+				>
+					Open on {source.source === "mixcloud" ? "Mixcloud" : "SoundCloud"}
+				</button>
+			) : null}
+		</>
+	)
+}
+
 export function ArchiveView(props: ArchiveProps) {
 	const {
 		show,
@@ -1193,7 +1310,6 @@ export function ArchiveView(props: ArchiveProps) {
 				<button type="button" className={css.backLink} onClick={onBack}>
 					← {backLabel}
 				</button>
-				<h1 className={css.heading}>Archive</h1>
 				<p className={css.empty}>Loading show…</p>
 			</>
 		)
@@ -1208,53 +1324,48 @@ export function ArchiveView(props: ArchiveProps) {
 			<button type="button" className={css.backLink} onClick={onBack}>
 				← {backLabel}
 			</button>
-			<h1 className={css.heading}>Archive</h1>
-			<article className={css.card}>
+			{/* The same layout a mixtape uses. The artwork used to run the full width
+			    of the window, which pushed Play below the bottom of it. */}
+			<article className={css.detail}>
 				<div
-					className={css.cardArt}
+					className={css.detailArt}
 					style={show.image ? { backgroundImage: artLayers(show.image) } : undefined}
 				/>
-				<div className={css.cardBody}>
-					<h2 className={css.cardTitle}>{show.name}</h2>
+				<div className={css.detailBody}>
+					<h1 className={css.detailTitle}>{show.name}</h1>
 					<div className={css.cardMeta}>
-						<span>{new Date(show.date).toLocaleDateString()}</span>
+						<span>
+							{new Date(show.date).toLocaleDateString([], {
+								day: "numeric",
+								month: "long",
+								year: "numeric",
+							})}
+						</span>
 						{show.location ? <span>{show.location}</span> : null}
-						<span>{show.source?.source ?? "no audio source"}</span>
 					</div>
 					<Tags genres={show.genres} moods={show.moods} maxGenres={6} maxMoods={3} />
+					{show.source ? null : (
+						<p className={css.detailSub}>
+							There is no recording of this one yet. NTS usually adds it after the
+							show has aired.
+						</p>
+					)}
 					<div className={css.cardActions}>
-						<button
-							type="button"
-							className={classnames(css.button, {
-								[css.buttonActive]: playing,
-								[css.buttonWaiting]: starting,
-							})}
-							onClick={onToggle}
-						>
-							{playing ? "Stop" : "Play"}
-						</button>
-						{show.url ? (
+						{show.source ? (
 							<button
 								type="button"
-								className={css.button}
-								onClick={() => onOriginal(show.url)}
+								className={classnames(css.button, {
+									[css.buttonActive]: playing,
+									[css.buttonWaiting]: starting,
+								})}
+								onClick={onToggle}
 							>
-								Open on NTS
+								{playing ? "Stop" : "Play"}
 							</button>
 						) : null}
-						{show.source?.url ? (
-							<button
-								type="button"
-								className={css.button}
-								onClick={() => onOriginal(show.source.url)}
-							>
-								Open on{" "}
-								{show.source.source === "mixcloud" ? "Mixcloud" : "SoundCloud"}
-							</button>
-						) : null}
+						<SourceLinks show={show} onOpen={onOriginal} />
 					</div>
-
-					{show.source?.url ? (
+					{show.source ? (
 						<Transport position={position} duration={duration} onSeek={onSeek} />
 					) : null}
 				</div>
@@ -1275,7 +1386,7 @@ export function HistoryView(props: HistoryProps) {
 	const { entries, onOpen, onClear } = props
 
 	if (entries.length === 0) {
-		return <p className={css.empty}>Nothing played yet this session.</p>
+		return <p className={css.empty}>Nothing played yet.</p>
 	}
 
 	return (
@@ -1347,6 +1458,238 @@ function OutputOptions(props: { outputs: AudioOutput[] }) {
 	)
 }
 
+const SLEEP_CHOICES = [15, 30, 60, 90]
+
+/**
+ * The sleep timer, wherever something is playing.
+ *
+ * It lived in the full screen view's stream panel, so it could not be found
+ * without knowing it was there, and a recording had no way to reach it at all.
+ */
+function SleepButton(props: { sleep: SleepTimer; playing: boolean }) {
+	const { sleep, playing } = props
+	const [open, setOpen] = useState(false)
+	const wrap = useRef<HTMLDivElement | null>(null)
+
+	useEffect(
+		function () {
+			if (!open) {
+				return
+			}
+
+			function dismiss(evt: MouseEvent) {
+				if (!wrap.current?.contains(evt.target as Node)) {
+					setOpen(false)
+				}
+			}
+
+			// Caught on the way down, so Escape closes this and not the view under it.
+			function onKey(evt: KeyboardEvent) {
+				if (evt.key === "Escape") {
+					evt.stopPropagation()
+					setOpen(false)
+				}
+			}
+
+			document.addEventListener("mousedown", dismiss)
+			window.addEventListener("keydown", onKey, true)
+			return function () {
+				document.removeEventListener("mousedown", dismiss)
+				window.removeEventListener("keydown", onKey, true)
+			}
+		},
+		[open],
+	)
+
+	const { remaining } = sleep
+	const left = remaining === null ? "" : `${Math.max(1, Math.ceil(remaining / 60))}m`
+
+	return (
+		<div className={css.sleepWrap} ref={wrap}>
+			<button
+				type="button"
+				className={classnames(css.iconButton, { [css.sleepOn]: remaining !== null })}
+				disabled={!playing}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				aria-label={left ? `Sleep timer, ${left} left` : "Sleep timer"}
+				title={
+					!playing
+						? "Sleep timer (play something first)"
+						: left
+							? `Stops in ${left}`
+							: "Sleep timer"
+				}
+				onClick={() => setOpen((x) => !x)}
+			>
+				<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+					<path
+						d="M13.2 10.1A5.8 5.8 0 0 1 5.9 2.8a5.8 5.8 0 1 0 7.3 7.3z"
+						fill="currentColor"
+					/>
+				</svg>
+				{left ? <span className={css.sleepLeft}>{left}</span> : null}
+			</button>
+			{open && playing ? (
+				<div className={css.sleepMenu} role="menu">
+					<div className={css.menuHeading}>Stop playing in</div>
+					{SLEEP_CHOICES.map((m) => (
+						<button
+							key={m}
+							type="button"
+							role="menuitem"
+							className={css.menuItem}
+							onClick={() => {
+								sleep.set(m)
+								setOpen(false)
+							}}
+						>
+							{m} minutes
+						</button>
+					))}
+					{remaining !== null ? (
+						<button
+							type="button"
+							role="menuitem"
+							className={css.menuItem}
+							onClick={() => {
+								sleep.cancel()
+								setOpen(false)
+							}}
+						>
+							Turn off
+						</button>
+					) : null}
+				</div>
+			) : null}
+		</div>
+	)
+}
+
+type SettingsProps = {
+	outputs: AudioOutput[]
+	outputDevice: string
+	onOutputDevice: (id: string) => void
+	onRefreshOutputs: () => void
+	liveDelivery: "hls" | "direct"
+	onLiveDelivery: (delivery: "hls" | "direct") => void
+	mixtapeFormat: "mp3" | "aac"
+	onMixtapeFormat: (format: "mp3" | "aac") => void
+	update: UpdateState | null
+	onAction: (action: MenuAction) => void
+}
+
+export function SettingsView(props: SettingsProps) {
+	const { update, onAction } = props
+
+	return (
+		<div className={css.settings}>
+			<h1 className={css.heading}>Settings</h1>
+
+			<section className={css.setting}>
+				<label className={css.settingName} htmlFor="setting-output">
+					Play through
+				</label>
+				<div className={css.settingControl}>
+					<select
+						id="setting-output"
+						className={css.select}
+						value={props.outputDevice}
+						onChange={(e) => props.onOutputDevice(e.target.value)}
+					>
+						<OutputOptions outputs={props.outputs} />
+					</select>
+					<button
+						type="button"
+						className={css.button}
+						onClick={props.onRefreshOutputs}
+					>
+						Refresh
+					</button>
+				</div>
+			</section>
+
+			<section className={css.setting}>
+				<label className={css.settingName} htmlFor="setting-delivery">
+					Live radio
+				</label>
+				<div className={css.settingControl}>
+					<select
+						id="setting-delivery"
+						className={css.select}
+						value={props.liveDelivery}
+						onChange={(e) =>
+							props.onLiveDelivery(e.target.value === "direct" ? "direct" : "hls")
+						}
+					>
+						<option value="hls">Steady (recommended)</option>
+						<option value="direct">Closest to live</option>
+					</select>
+				</div>
+				<p className={css.settingHint}>
+					Steady runs about a minute behind and plays through short internet drops.
+					Closest to live is a few seconds behind, but you will hear every drop.
+				</p>
+			</section>
+
+			<section className={css.setting}>
+				<label className={css.settingName} htmlFor="setting-format">
+					Mixtape format
+				</label>
+				<div className={css.settingControl}>
+					<select
+						id="setting-format"
+						className={css.select}
+						value={props.mixtapeFormat}
+						onChange={(e) =>
+							props.onMixtapeFormat(e.target.value === "aac" ? "aac" : "mp3")
+						}
+					>
+						<option value="mp3">MP3</option>
+						<option value="aac">AAC</option>
+					</select>
+				</div>
+				<p className={css.settingHint}>
+					AAC is used only for the mixtapes NTS publishes in it.
+				</p>
+			</section>
+
+			<section className={css.setting}>
+				<h2 className={css.settingName}>About</h2>
+				<p className={css.settingHint}>
+					NTS Desktop{update ? ` ${update.current}` : ""}. An unofficial player, not
+					made or supported by NTS.
+				</p>
+				<div className={css.settingControl}>
+					{update?.newer ? (
+						<button
+							type="button"
+							className={classnames(css.button, css.buttonActive)}
+							onClick={() => onAction("open-releases")}
+						>
+							Get {update.latest}
+						</button>
+					) : null}
+					<button
+						type="button"
+						className={css.button}
+						onClick={() => onAction("report-problem")}
+					>
+						Report a problem
+					</button>
+					<button
+						type="button"
+						className={css.button}
+						onClick={() => onAction("open-logs")}
+					>
+						Show crash log
+					</button>
+				</div>
+			</section>
+		</div>
+	)
+}
+
 function StatusDot(props: { status: PlayerStatus }) {
 	return (
 		<span
@@ -1367,18 +1710,6 @@ type PanelProps = {
 	status: PlayerStatus
 	detailed: boolean
 	onDetailed: (detailed: boolean) => void
-	outputs: AudioOutput[]
-	outputDevice: string
-	onOutputDevice: (id: string) => void
-	onRefreshOutputs: () => void
-	mixtapeFormat: "mp3" | "aac"
-	onMixtapeFormat: (format: "mp3" | "aac") => void
-	canChooseFormat: boolean
-	liveDelivery: "hls" | "direct"
-	onLiveDelivery: (delivery: "hls" | "direct") => void
-	sleepRemaining: number | null
-	onSleep: (minutes: number) => void
-	onCancelSleep: () => void
 	outputSampleRate: number | null
 	// While a device holds the stream nothing is decoded here, so any statement
 	// about the local output would describe a path the audio is not taking.
@@ -1519,18 +1850,6 @@ export function StreamPanel(props: PanelProps) {
 		status,
 		detailed,
 		onDetailed,
-		outputs,
-		outputDevice,
-		onOutputDevice,
-		onRefreshOutputs,
-		mixtapeFormat,
-		onMixtapeFormat,
-		canChooseFormat,
-		liveDelivery,
-		onLiveDelivery,
-		sleepRemaining,
-		onSleep,
-		onCancelSleep,
 		outputSampleRate,
 		casting,
 	} = props
@@ -1605,96 +1924,6 @@ export function StreamPanel(props: PanelProps) {
 				Buffer ahead · last {window}s · {health.buffered.toFixed(1)}s now
 			</div>
 
-			<div className={css.output}>
-				<span className={css.compareLabel}>Sleep timer</span>
-				{sleepRemaining === null ? (
-					<div className={css.sleepOptions}>
-						{[15, 30, 60, 90].map((m) => (
-							<button
-								key={m}
-								type="button"
-								className={css.panelToggle}
-								onClick={() => onSleep(m)}
-							>
-								{m}m
-							</button>
-						))}
-					</div>
-				) : (
-					<div className={css.sleepOptions}>
-						<span className={css.statValue}>
-							{Math.floor(sleepRemaining / 60)}m {sleepRemaining % 60}s
-						</span>
-						<button
-							type="button"
-							className={css.panelToggle}
-							onClick={onCancelSleep}
-						>
-							Cancel
-						</button>
-					</div>
-				)}
-			</div>
-
-			<label className={css.output}>
-				<span className={css.compareLabel}>Live delivery</span>
-				<select
-					className={css.select}
-					value={liveDelivery}
-					onChange={(e) =>
-						onLiveDelivery(e.target.value === "direct" ? "direct" : "hls")
-					}
-				>
-					<option value="hls">Buffered</option>
-					<option value="direct">Direct</option>
-				</select>
-			</label>
-			<div className={css.settingHint}>
-				Buffered keeps about a minute of audio in hand, so a network stutter is
-				absorbed rather than heard, at the cost of running roughly a minute behind
-				the live broadcast. Direct is only seconds behind but has almost no cushion,
-				so any interruption is audible.
-			</div>
-
-			{canChooseFormat ? (
-				<label className={css.output}>
-					<span className={css.compareLabel}>Mixtape format</span>
-					<select
-						className={css.select}
-						value={mixtapeFormat}
-						onChange={(e) =>
-							onMixtapeFormat(e.target.value === "aac" ? "aac" : "mp3")
-						}
-					>
-						<option value="mp3">MP3 (direct)</option>
-						<option value="aac">AAC (HLS)</option>
-					</select>
-				</label>
-			) : null}
-
-			{/* Deliberately not gated on a non-empty list: an empty list is exactly
-			    when someone wants to press refresh, and hiding the control then
-			    would be the opposite of useful. "System default" is always valid. */}
-			<label className={css.output}>
-				<span className={css.compareLabel}>Output</span>
-				<select
-					className={css.select}
-					value={outputDevice}
-					onChange={(e) => onOutputDevice(e.target.value)}
-				>
-					<OutputOptions outputs={outputs} />
-				</select>
-				<button
-					type="button"
-					className={css.refreshButton}
-					onClick={onRefreshOutputs}
-					title="Look for audio devices again"
-					aria-label="Refresh audio device list"
-				>
-					Refresh
-				</button>
-			</label>
-
 			{detailed ? (
 				<>
 					<div className={css.stats}>
@@ -1750,18 +1979,7 @@ type FullProps = {
 	health: StreamHealth
 	detailed: boolean
 	onDetailed: (detailed: boolean) => void
-	outputs: AudioOutput[]
-	outputDevice: string
-	onOutputDevice: (id: string) => void
-	onRefreshOutputs: () => void
-	mixtapeFormat: "mp3" | "aac"
-	onMixtapeFormat: (format: "mp3" | "aac") => void
-	canChooseFormat: boolean
-	liveDelivery: "hls" | "direct"
-	onLiveDelivery: (delivery: "hls" | "direct") => void
-	sleepRemaining: number | null
-	onSleep: (minutes: number) => void
-	onCancelSleep: () => void
+	sleep: SleepTimer
 	outputSampleRate: number | null
 	// While a device holds the stream nothing is decoded here, so any statement
 	// about the local output would describe a path the audio is not taking.
@@ -1801,18 +2019,7 @@ export function FullScreen(props: FullProps) {
 		health,
 		detailed,
 		onDetailed,
-		outputs,
-		outputDevice,
-		onOutputDevice,
-		onRefreshOutputs,
-		mixtapeFormat,
-		onMixtapeFormat,
-		canChooseFormat,
-		liveDelivery,
-		onLiveDelivery,
-		sleepRemaining,
-		onSleep,
-		onCancelSleep,
+		sleep,
 		outputSampleRate,
 		casting,
 		archive,
@@ -1889,27 +2096,7 @@ export function FullScreen(props: FullProps) {
 						<button type="button" className={css.button} onClick={onToggle}>
 							{playing ? "Stop" : "Play"}
 						</button>
-						{/* An archive show has no showAlias here, and two better links:
-						    its own page, and wherever the audio is really hosted. */}
-						{archive?.url ? (
-							<button
-								type="button"
-								className={css.button}
-								onClick={() => onOpenUrl(archive.url)}
-							>
-								Open on NTS
-							</button>
-						) : null}
-						{archive?.source?.url ? (
-							<button
-								type="button"
-								className={css.button}
-								onClick={() => onOpenUrl(archive.source.url)}
-							>
-								Open on{" "}
-								{archive.source.source === "mixcloud" ? "Mixcloud" : "SoundCloud"}
-							</button>
-						) : null}
+						{archive ? <SourceLinks show={archive} onOpen={onOpenUrl} /> : null}
 						{now.showAlias ? (
 							<button
 								type="button"
@@ -1929,6 +2116,7 @@ export function FullScreen(props: FullProps) {
 							aria-label="Volume"
 							onChange={(e) => onVolume(Number(e.target.value))}
 						/>
+						<SleepButton sleep={sleep} playing={playing} />
 					</div>
 
 					{/* Only a recording has an end to scrub towards. A live channel and a
@@ -1951,18 +2139,6 @@ export function FullScreen(props: FullProps) {
 							status={status}
 							detailed={detailed}
 							onDetailed={onDetailed}
-							outputs={outputs}
-							outputDevice={outputDevice}
-							onOutputDevice={onOutputDevice}
-							onRefreshOutputs={onRefreshOutputs}
-							mixtapeFormat={mixtapeFormat}
-							onMixtapeFormat={onMixtapeFormat}
-							canChooseFormat={canChooseFormat}
-							liveDelivery={liveDelivery}
-							onLiveDelivery={onLiveDelivery}
-							sleepRemaining={sleepRemaining}
-							onSleep={onSleep}
-							onCancelSleep={onCancelSleep}
 							outputSampleRate={outputSampleRate}
 							casting={casting}
 						/>
@@ -1974,6 +2150,7 @@ export function FullScreen(props: FullProps) {
 }
 
 type BarProps = {
+	sleep: SleepTimer
 	now: NowPlaying
 	probe: StreamProbe | null
 	status: PlayerStatus
@@ -2360,6 +2537,7 @@ function clock(seconds: number): string {
 export function NowPlayingBar(props: BarProps) {
 	const {
 		now,
+		sleep,
 		probe,
 		status,
 		playing,
@@ -2547,6 +2725,8 @@ export function NowPlayingBar(props: BarProps) {
 				aria-label="Volume"
 				onChange={(e) => onVolume(Number(e.target.value))}
 			/>
+
+			<SleepButton sleep={sleep} playing={playing} />
 		</div>
 	)
 }

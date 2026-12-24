@@ -297,12 +297,14 @@
 
 .cardActions {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 	margin-top: 3px;
 }
 
 .button {
 	appearance: none;
+	white-space: nowrap;
 	font: inherit;
 	font-size: 13px;
 	text-transform: uppercase;
@@ -639,6 +641,7 @@
 
 .fullControls {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 16px;
 	margin-top: 6px;
@@ -1678,4 +1681,178 @@
 .miniProgressFill {
 	height: 100%;
 	background: var(--nts-red);
+}
+
+/* Settings and help, at the foot of the sidebar */
+
+.navItemSmall {
+	font-size: 13px;
+	padding: 5px 18px;
+}
+
+.settings {
+	max-width: 560px;
+}
+
+.setting {
+	border-top: 1px solid var(--nts-line-soft);
+	padding: 16px 0 18px;
+}
+
+.settingName {
+	display: block;
+	font-size: 15px;
+	font-weight: bold;
+	margin: 0 0 8px;
+	color: var(--nts-text);
+}
+
+.settingControl {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.setting .settingHint {
+	font-size: 13px;
+	margin: 8px 0;
+}
+
+/* Sleep timer. Opens upward, since it sits at the bottom of the window. */
+
+.sleepWrap {
+	position: relative;
+	display: flex;
+	flex: none;
+}
+
+.sleepWrap .iconButton:disabled {
+	opacity: 0.4;
+	cursor: default;
+	background: none;
+}
+
+.sleepOn,
+.sleepOn:hover {
+	color: var(--nts-red);
+}
+
+.sleepLeft {
+	font-size: 12px;
+	margin-left: 5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.sleepMenu {
+	position: absolute;
+	bottom: 100%;
+	right: 0;
+	z-index: 200;
+	margin-bottom: 6px;
+	min-width: 150px;
+	background: var(--nts-panel);
+	border: 1px solid var(--nts-line);
+	padding: 4px 0;
+	display: flex;
+	flex-direction: column;
+}
+
+/* Schedule rows open the show */
+
+.rowButton {
+	appearance: none;
+	background: none;
+	border: none;
+	border-bottom: 1px solid var(--nts-line-soft);
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
+	text-align: left;
+	width: 100%;
+	cursor: pointer;
+}
+
+.rowButton:hover {
+	background: var(--nts-hover-bg);
+}
+
+.rowButton.rowNow {
+	color: var(--nts-red);
+}
+
+.rowArrow {
+	margin-left: auto;
+	padding-right: 8px;
+	color: var(--nts-text-faint);
+}
+
+.rowButton:hover .rowArrow {
+	color: var(--nts-text);
+}
+
+.rowDay {
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.12em;
+	color: var(--nts-text-muted);
+	margin: 18px 0 4px;
+}
+
+/* Play straight from a mixtape's tile */
+
+.tileWrap {
+	position: relative;
+	display: flex;
+	min-width: 0;
+}
+
+.tileWrap .tile {
+	width: 100%;
+}
+
+.tilePlayArea {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	aspect-ratio: 1;
+	pointer-events: none;
+}
+
+.tilePlay {
+	appearance: none;
+	position: absolute;
+	right: 9px;
+	bottom: 9px;
+	width: 38px;
+	height: 38px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: none;
+	background: var(--nts-black);
+	color: var(--nts-text);
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.tilePlay:hover,
+.tilePlayOn {
+	background: var(--nts-red);
+}
+
+.tilePlay .tilePlayGlyph {
+	top: 0;
+	width: 18px;
+	height: 18px;
+	fill: currentColor;
+}
+
+/* The same ring everywhere for anyone moving around by keyboard. */
+.shell button:focus-visible,
+.shell select:focus-visible,
+.full button:focus-visible {
+	outline: 2px solid var(--nts-text);
+	outline-offset: -2px;
 }

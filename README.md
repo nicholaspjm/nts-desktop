@@ -118,9 +118,11 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
 
 - Both live channels, with artwork, times, location, description and tags
 - All Infinite Mixtapes, with AAC where NTS publishes it
-- The full 18 slot schedule for both channels
+- The full 18 slot schedule for both channels. Click a show to open it, and play
+  it if it is a repeat
 - Archive search and playback, including pasting an `nts.live` show link
 - Show detail before you play, listening history, and Open on NTS
+- Settings and Help at the foot of the sidebar
 - Media keys, a sleep timer that fades out, and output device selection, which
   reaches recorded shows as well as the live channels. Those play inside
   SoundCloud's or Mixcloud's own frame, which no page can route, so the main
@@ -133,7 +135,7 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
   to the menu or by pressing N
 - Keyboard throughout: space plays, 1 and 2 pick a channel, M mutes, F fills the
   screen, Escape backs out, and + and - or the arrows set the volume
-- Chromecast, from its own button in the bottom bar. The device fetches the
+- Chromecast, from its own button at the top of the window. The device fetches the
   stream itself rather than being fed audio from here, so nothing is re-encoded
   and playback carries on once the laptop is shut. Volume and mute are sent to
   the device, and the app keeps watching it and reloads the stream if it stalls.
@@ -161,8 +163,8 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
 - Notarised on macOS, so it opens with no warning. Installs per user on Windows,
   with no administrator password
 
-Live tracklists are an NTS Supporter feature and stay behind their sign in. There
-is no equaliser: analysing audio in the browser requires the stream to be
+Live tracklists are an NTS Supporter feature, so the app does not include them.
+There is no equaliser: analysing audio in the browser requires the stream to be
 requested in a mode the redirect does not permit, which stops playback outright.
 
 ## How this app gets its data
@@ -207,10 +209,6 @@ metadata cannot land in the middle of the audio frames it is decoding.
 The headers do name an origin server behind the CDN. The app does not touch it
 and should not: it would take traffic off the CDN NTS pay for and put it on the
 machine feeding it.
-
-The live tracklist the app can show comes from the same place the website's does,
-which needs an NTS Supporter account, and without those credentials the app runs
-without it.
 
 ## Licence
 

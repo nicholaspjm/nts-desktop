@@ -32,7 +32,8 @@ export type ShowInfo = {
 	image: string
 	genres: Tag[]
 	moods: Tag[]
-	source: {
+	// Missing until NTS uploads the recording, usually a day or so after it airs.
+	source?: {
 		url: string
 		source: SourceType
 	}
@@ -41,20 +42,20 @@ export type ShowInfo = {
 type Content = {
 	name: string
 	location_long: string
-	media: {
-		background_large: string
+	media?: {
+		background_large?: string
 	}
 	mixcloud: string
-	audio_sources: {
+	audio_sources?: {
 		url: string
 		source: SourceType
 	}[]
 	broadcast: string
 	genres: { id?: string; value?: string }[]
 	moods: { id?: string; value?: string }[]
-	embeds: {
-		tracklist: {
-			results: { artist?: string; title?: string }[]
+	embeds?: {
+		tracklist?: {
+			results?: { artist?: string; title?: string }[]
 		}
 	}
 }
@@ -64,19 +65,16 @@ export async function show(url: string): Promise<ShowInfo> {
 		/^(https?:\/\/)?(www\.)?nts\.live\//,
 		"https://www.nts.live/api/v2/",
 	)
-	const resp = await fetch(api, { cache: "no-cache" })
+	const resp = await fetch(api, {
+		cache: "no-cache",
+		signal: AbortSignal.timeout(20_000),
+	})
+	if (!resp.ok) {
+		throw new Error(`NTS answered ${resp.status}`)
+	}
 	const content = (await resp.json()) as Content
 
-	const {
-		name,
-		location_long,
-		media: { background_large },
-		audio_sources,
-		broadcast,
-		embeds: {
-			tracklist: { results },
-		},
-	} = content
+	const { name, location_long, media, audio_sources, broadcast, embeds } = content
 
 	return {
 		// Normalised back to the public form: what arrives may be missing the
@@ -88,16 +86,16 @@ export async function show(url: string): Promise<ShowInfo> {
 		// 1.5x display, and anything smaller is visibly soft. Only the host is
 		// normalised, which is what lets the tile that was clicked to get here
 		// supply an instant stand in while this loads.
-		image: artwork(background_large, 1600),
+		image: artwork(media?.background_large, 1600),
 		date: new Date(broadcast),
 		// Narrowed here rather than passed through, so the timings the API
 		// volunteers never cross into the app at all.
-		tracklist: results.map((track) => ({
+		tracklist: (embeds?.tracklist?.results ?? []).map((track) => ({
 			artist: track.artist ?? "",
 			title: track.title ?? "",
 		})),
 		genres: tags(content.genres),
 		moods: tags(content.moods),
-		source: audio_sources[0],
+		source: audio_sources?.[0],
 	}
 }

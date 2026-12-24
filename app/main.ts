@@ -3,7 +3,7 @@ import { app } from "electron"
 import { NTSApplication } from "./application"
 import * as diagnostics from "./diagnostics"
 
-let application = null
+let application: NTSApplication | null = null
 
 // A crash with nothing written down is a bug report that says "it stopped".
 process.on("uncaughtException", (error) => {
@@ -43,6 +43,14 @@ async function main() {
 	// explicitly developing.
 	const production = __dirname.endsWith(".asar") || process.env.NTS_DEV !== "1"
 	console.log(`Starting NTS Desktop... (production=${production})`)
+
+	// The window hides rather than closing, so opening the app again usually means
+	// "show it to me". A second copy would also fight this one over the settings.
+	if (!app.requestSingleInstanceLock()) {
+		app.quit()
+		return
+	}
+	app.on("second-instance", () => application?.open())
 
 	await app.whenReady()
 

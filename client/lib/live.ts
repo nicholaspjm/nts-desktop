@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useEvent } from "./use-event"
 
 import { artwork } from "~/lib/media"
+import { decodeEntities } from "~/lib/text"
 
 export type ChannelInfo = {
 	now: ShowInfo
@@ -22,6 +23,8 @@ export type ShowInfo = {
 	moods: string[]
 	showAlias: string
 	episodeAlias: string
+	// The episode on nts.live, or empty if the slot does not name one.
+	url: string
 }
 
 export type Info = {
@@ -37,6 +40,8 @@ export type InfoState = {
 type LiveOptions = {
 	signal?: AbortSignal
 }
+
+const RETRY = 15_000
 
 // now, next, next2 … next17
 const SLOTS = [
@@ -112,6 +117,7 @@ type ShowData = {
 	broadcast_title?: string
 	start_timestamp: string
 	end_timestamp: string
+	links?: { rel?: string; href?: string }[]
 	embeds?: {
 		details?: {
 			name?: string
@@ -143,8 +149,14 @@ function simplify(data: ShowData): ShowInfo {
 		throw new Error("show has no title")
 	}
 
+	// Every slot links to its episode, including the later ones that carry no
+	// details, which is what lets a row in the schedule open the show.
+	const link = data.links?.find((l) => l.rel === "details")?.href ?? ""
+	const url = link.replace("/api/v2/shows/", "/shows/")
+
 	return {
-		name,
+		name: decodeEntities(name),
+		url: url.startsWith("https://www.nts.live/shows/") ? url : "",
 		location: details?.location_long ?? "",
 		// The home card is 419px wide, so 628px on a 1.5x display. background_large
 		// is 1600x1600 and 135KB, which is most of why the home page artwork was
@@ -243,6 +255,13 @@ export function useLiveInfo(options: Options): InfoState {
 			if (options.skip) {
 				return
 			}
+			// The first load failed, so there is no schedule to time the next one by.
+			// Without this the live page said "Loading" until the app was reopened.
+			if (!state.data && state.error) {
+				const again = setTimeout(load, RETRY)
+				return () => clearTimeout(again)
+			}
+
 			const now = Date.now()
 			const ch1 =
 				(state.data?.channel1.now.ends.getTime() ?? Number.POSITIVE_INFINITY) - now
@@ -263,7 +282,7 @@ export function useLiveInfo(options: Options): InfoState {
 			const t = setTimeout(next, soonest + 500)
 			return () => clearTimeout(t)
 		},
-		[next, state.data, state.loading, options.skip],
+		[next, load, state.data, state.error, state.loading, options.skip],
 	)
 
 	useEvent("open", async function () {

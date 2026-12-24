@@ -44,6 +44,11 @@ export function useKeydown(key: string, handler: () => void, deps: any[] = []) {
 			if (evt.key !== key) {
 				return
 			}
+			// Ctrl+F, Cmd+1 and the like belong to the system or to habit, not to
+			// the single key shortcuts. Shift stays allowed, since ? and + need it.
+			if (evt.ctrlKey || evt.metaKey || evt.altKey) {
+				return
+			}
 
 			// This used to require the target to be document.body, which meant every
 			// shortcut stopped working the moment anything was clicked, since the

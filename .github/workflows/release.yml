@@ -18,10 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Pinned. electron-builder 24 unlocks its signing keychain with the
-          # certificate's password instead of the keychain's own. Older macOS let
-          # that through and 26.6 does not. Unpin once electron-builder is upgraded.
-          - os: macos-15
+          - os: macos-latest
             args: --mac
             artifact: mac
           - os: windows-latest

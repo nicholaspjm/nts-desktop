@@ -11,7 +11,6 @@ import {
 	Tray,
 	app,
 	dialog,
-	globalShortcut,
 	ipcMain,
 	nativeImage,
 	shell,
@@ -21,7 +20,6 @@ import serve from "electron-serve"
 
 import { serialise } from "./atomic"
 import { type CastDevice, CastDiscovery, type CastMedia, CastSession } from "./cast"
-import * as credentials from "./credentials"
 import * as diagnostics from "./diagnostics"
 import {
 	hookFrame,
@@ -30,7 +28,6 @@ import {
 	routeFrames,
 } from "./frame-audio"
 import * as history from "./history"
-import { NTSLiveTracks } from "./live-tracks"
 import * as preferences from "./preferences"
 import { show } from "./show"
 import { probeStream } from "./stream-probe"
@@ -43,6 +40,8 @@ import menubar from "../logos/menu.png"
 
 const loadURL = serve({ directory: "client" })
 
+const SHOWS = "https://www.nts.live/shows/"
+
 // Closing the window normally just hides it so playback survives. This flips
 // once the user genuinely quits, letting the window close for real.
 let quitting = false
@@ -52,7 +51,6 @@ export class NTSApplication {
 	tray: Tray
 	evts: EventEmitter
 	production: boolean
-	liveTracks: NTSLiveTracks
 	castDiscovery: CastDiscovery
 	castSession: CastSession | null = null
 	// Bounds to put back when leaving the mini player, and whether it is on.
@@ -76,7 +74,6 @@ export class NTSApplication {
 		this.tray = makeTray()
 		this.evts = new EventEmitter()
 		this.production = production
-		this.liveTracks = new NTSLiveTracks(this.window.webContents)
 		this.castDiscovery = new CastDiscovery((devices) => {
 			this.send("cast-devices", devices)
 		})
@@ -235,7 +232,7 @@ export class NTSApplication {
 			"history-add",
 			async (
 				_evt: IpcMainEvent,
-				entry: { name: string; kind: string; detail?: string },
+				entry: { name: string; kind: string; detail?: string; url?: string },
 			) => {
 				const added = await history.add({
 					name: entry.name,
@@ -244,6 +241,7 @@ export class NTSApplication {
 							? entry.kind
 							: "archive",
 					detail: entry.detail,
+					url: entry.url?.startsWith(SHOWS) ? entry.url : undefined,
 				})
 				if (added) {
 					this.send("history-changed", null)
@@ -251,7 +249,7 @@ export class NTSApplication {
 			},
 		)
 		ipcMain.handle("history", () => history.read())
-		ipcMain.on("history-clear", () => history.clear())
+		ipcMain.on("history-clear", () => this.clearHistory())
 
 		// Reports only: nothing is downloaded or installed.
 		ipcMain.handle("update-check", () => checkForUpdate(app.getVersion()))
@@ -278,15 +276,12 @@ export class NTSApplication {
 			quitting = true
 		})
 		app.on("will-quit", () => {
-			globalShortcut.unregisterAll()
 			// Leaves the device playing on purpose: it fetches the stream itself,
 			// so quitting the app is no reason to silence the speaker. Only the
 			// local resources are released.
 			this.castDiscovery.stop()
 		})
 		app.on("activate", () => this.open())
-
-		globalShortcut.register("Control+N", () => this.toggle())
 
 		// No File/Edit/View strip: those actions live behind the overflow menu.
 		// macOS is different: removing the application menu also removes Cmd+Q,
@@ -350,16 +345,20 @@ export class NTSApplication {
 			diagnostics.record("preload error", `${preloadPath}: ${error?.message}`)
 		})
 
-		await this.liveTracks.init()
+		// Nothing here opens a window or leaves the app's own page. The embedded
+		// players are other people's code, so neither is left to them to decide.
+		this.window.webContents.setWindowOpenHandler(() => ({ action: "deny" }))
+		this.window.webContents.on("will-navigate", (evt, url) => {
+			const home = this.production ? "app://-" : "http://localhost:5173"
+			if (new URL(url).origin !== new URL(home).origin && !url.startsWith(home)) {
+				evt.preventDefault()
+			}
+		})
+
 		await this.loadClient()
 
 		// A real app window, so show it on launch rather than waiting for a click
 		// on a tray icon Windows tends to bury in the overflow flyout anyway.
-		this.open()
-	}
-
-	login() {
-		this.window.webContents.send("login")
 		this.open()
 	}
 
@@ -471,7 +470,6 @@ export class NTSApplication {
 	close() {
 		this.window.webContents.send("close")
 		setTimeout(() => this.window.hide(), 10)
-		this.liveTracks.stop()
 	}
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
@@ -504,8 +502,6 @@ export class NTSApplication {
 
 		this.window.show()
 		this.window.focus()
-		this.liveTracks.subscribe()
-		this.liveTracks.sync()
 	}
 
 	async syncPreferences() {
@@ -523,7 +519,6 @@ export class NTSApplication {
 
 	reload() {
 		this.window.reload()
-		this.liveTracks.subscribe()
 	}
 
 	async openMenu() {
@@ -545,7 +540,7 @@ export class NTSApplication {
 	}
 
 	async openURL(url: string) {
-		if (!url.startsWith("https://www.nts.live/shows/")) {
+		if (!url.startsWith(SHOWS)) {
 			this.evts.emit("error", "Please use a valid NTS show URL")
 			return
 		}
@@ -579,17 +574,12 @@ export class NTSApplication {
 			return
 		}
 
-		// Deliberately after the staleness check. History is a record of what the
-		// user actually opened, and an abandoned show that lost the race was never
-		// looked at.
-		// Announced rather than assumed: an archive show is recorded here in the
-		// main process, and the renderer has no other way to know the list moved.
-		// It cannot work it out from what is playing either, since an archive show
-		// never touches `active`.
-		if (await history.add({ name: data.name, kind: "archive", url })) {
-			this.send("history-changed", null)
-		}
 		this.send("open-show", data)
+	}
+
+	async clearHistory() {
+		await history.clear()
+		this.send("history-changed", null)
 	}
 
 	async browse() {
@@ -615,7 +605,7 @@ export class NTSApplication {
 	}
 
 	openAbout() {
-		shell.openExternal("https://github.com/romeovs/nts-desktop")
+		shell.openExternal("https://github.com/nicholaspjm/nts-desktop")
 	}
 
 	openMyNTS() {
@@ -781,7 +771,6 @@ function makeTray(): Tray {
 
 async function makeMenu(application: NTSApplication): Promise<Menu> {
 	const h = await history.read()
-	const hasCredentials = await credentials.has()
 
 	return Menu.buildFromTemplate([
 		{
@@ -790,8 +779,6 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		},
 		{
 			label: "Show NTS Desktop",
-			accelerator: "Control+N",
-			acceleratorWorksWhenHidden: true,
 			click: () => application.open(),
 		},
 		{ type: "separator" },
@@ -825,20 +812,10 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 				{
 					label: "Clear",
 					enabled: h.length > 0,
-					click: () => history.clear(),
+					click: () => application.clearHistory(),
 				},
 			],
 		},
-		{ type: "separator" },
-		!hasCredentials
-			? {
-					label: "Log in to get live tracks...",
-					click: () => application.login(),
-				}
-			: {
-					label: "Log out",
-					click: () => application.liveTracks.logout(),
-				},
 		{ type: "separator" },
 		{
 			label: "Reload NTS Desktop",
