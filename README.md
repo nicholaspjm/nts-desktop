@@ -206,7 +206,8 @@ Two things, each with its own switch in Settings:
 
 It never sends what you play, save, follow or search for, and nothing about who
 or where you are. Every field is listed in
-[docs/usage-data.md](./docs/usage-data.md).
+[docs/usage-data.md](./docs/usage-data.md), and the full
+[privacy policy](./docs/privacy.md) covers everything else.
 
 ## How this app gets its data
 

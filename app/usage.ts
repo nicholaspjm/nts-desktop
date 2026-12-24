@@ -13,6 +13,7 @@ import {
 	whereFrom,
 } from "~/lib/usage"
 import { serialise, writeJson } from "./atomic"
+import { fromStore } from "./store"
 
 /**
  * Sends the usage data described in docs/usage-data.md, and nothing else.
@@ -207,7 +208,7 @@ export async function active(): Promise<void> {
 	const sent = await post("/v1/day", {
 		day,
 		...machine(),
-		source: process.windowsStore ? "store" : "github",
+		source: fromStore ? "store" : "github",
 		...firsts(day, state.lastDay),
 		...(state.older ? { firstEver: false } : null),
 	})

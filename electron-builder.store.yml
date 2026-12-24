@@ -1,0 +1,58 @@
+# Packages for the Microsoft Store and the Mac App Store. The downloads on GitHub
+# are built from electron-builder.yml, which this adds to.
+#
+#   npx pnpm@10 exec electron-builder build --win appx --config electron-builder.store.yml --publish=never
+#   npx pnpm@10 exec electron-builder build --mac mas --universal --config electron-builder.store.yml --publish=never
+#
+# The Mac one also needs the App Store's own certificates and a provisioning
+# profile, which are separate from the ones the GitHub downloads are signed with.
+#
+# Both stores ask for proof that the owner of the name, the logo and the content
+# allows it, so neither package goes anywhere without permission from NTS.
+extends: electron-builder.yml
+
+directories:
+  buildResources: build
+  output: bundle/store
+
+# The packaging tools electron-builder fetches by default cannot be unpacked on
+# Windows without administrator rights.
+toolsets:
+  winCodeSign: 1.1.0
+
+# The stores do the updating.
+publish: null
+
+win:
+  artifactName: "NTS-Desktop-Store.${ext}"
+  target:
+    - target: appx
+      arch:
+        - x64
+
+appx:
+  # Microsoft signs the package, so it needs no certificate. It does need the
+  # identity Partner Center gives when the name is reserved, passed as
+  # -c.appx.identityName, -c.appx.publisher and -c.appx.publisherDisplayName.
+  applicationId: NTSDesktop
+  displayName: NTS Desktop
+  backgroundColor: "#000000"
+  languages:
+    - en-GB
+
+mac:
+  target:
+    - target: mas
+      arch:
+        - universal
+
+mas:
+  entitlements: build/entitlements.mas.plist
+  entitlementsInherit: build/entitlements.mas.inherit.plist
+  hardenedRuntime: false
+  # Apple asks whether an app has encryption of its own. This one does not.
+  extendInfo:
+    ITSAppUsesNonExemptEncryption: false
+
+afterPack: null
+afterSign: null

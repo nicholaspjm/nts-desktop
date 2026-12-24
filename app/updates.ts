@@ -2,6 +2,7 @@ import { app } from "electron"
 import { autoUpdater } from "electron-updater"
 
 import * as diagnostics from "./diagnostics"
+import { fromStore } from "./store"
 import * as usage from "./usage"
 
 export type UpdateState = {
@@ -37,9 +38,8 @@ export function start(
 	announce = onChange
 	state.current = app.getVersion()
 
-	// A copy from the Microsoft Store is updated by the Store, and one running
-	// from source has nothing to update.
-	if (!app.isPackaged || process.windowsStore) {
+	// A copy running from source has nothing to update.
+	if (!app.isPackaged || fromStore) {
 		return
 	}
 
