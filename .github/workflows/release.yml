@@ -13,7 +13,7 @@ on:
       mac_runner:
         description: Mac to build on. The Intel pool helps when the other is full.
         type: choice
-        default: macos-latest
+        default: macos-15-intel
         options:
           - macos-latest
           - macos-15
@@ -28,7 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ${{ inputs.mac_runner || 'macos-latest' }}
+          # Intel by default. It builds and signs both versions, and GitHub often runs
+          # out of Apple silicon machines and cancels the job.
+          - os: ${{ inputs.mac_runner || 'macos-15-intel' }}
             args: --mac
             artifact: mac
           - os: windows-latest
