@@ -3,7 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-import { firsts, scrub, weekOf, whereFrom } from "~/lib/usage"
+import { defaults } from "~/lib/preferences"
+import { firsts, scrub, settingsOf, weekOf, whereFrom } from "~/lib/usage"
 
 const electron = vi.hoisted(() => ({ folder: "", fetch: (() => {}) as any }))
 vi.mock("electron", () => ({
@@ -229,6 +230,15 @@ describe("first of the week and month", () => {
 })
 
 describe("the public list of what is collected", () => {
+	test("names every setting, and an audio device is never named", async () => {
+		const sent = settingsOf({ ...defaults, outputDevice: "Sam's headphones" })
+		expect(JSON.stringify(sent)).not.toContain("Sam")
+		const doc = await fs.readFile("docs/usage-data.md", "utf-8")
+		const list = /^Settings: ([\s\S]*?)\.\n/m.exec(doc)?.[1] ?? ""
+		const listed = [...list.matchAll(/`([a-z-]+)`/g)].map((m) => m[1])
+		expect(listed.sort()).toEqual([...Object.keys(sent), "open-at-login"].sort())
+	})
+
 	const read = (dir: string): Promise<string[]> =>
 		fs
 			.readdir(dir, { recursive: true, withFileTypes: true })

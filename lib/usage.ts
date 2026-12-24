@@ -1,5 +1,7 @@
 /** The usage data described in docs/usage-data.md. Keep the two in step. */
 
+import type { Preferences } from "./preferences"
+
 export type UsageKind =
 	| "session"
 	| "view"
@@ -76,5 +78,23 @@ export function firsts(day: string, last: string | null): FirstFlags {
 		firstEver: last === null,
 		firstOfWeek: last === null || weekOf(last) !== weekOf(day),
 		firstOfMonth: last === null || last.slice(0, 7) !== day.slice(0, 7),
+	}
+}
+
+const onOff = (on: boolean) => (on ? "on" : "off")
+
+/**
+ * The settings worth knowing about, under the names the list uses. Spelled out
+ * one by one, so a new setting is never sent by accident, and the audio output
+ * is only ever the default or not: its name can be anything, a person's included.
+ */
+export function settingsOf(prefs: Preferences): Record<string, string> {
+	return {
+		"live-delivery": prefs.liveDelivery,
+		"mixtape-format": prefs.mixtapeFormat,
+		"output-device": prefs.outputDevice === "" ? "default" : "other",
+		"follow-alert": onOff(prefs.followAlerts),
+		"auto-update": onOff(prefs.autoUpdate),
+		"play-on-open": onOff(prefs.playOnOpen),
 	}
 }

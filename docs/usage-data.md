@@ -75,6 +75,9 @@ Screens: `home`, `schedule`, `explore`, `mixtapes`, `episode`, `show`,
 `search`, `collections`, `favourites`, `history`, `moments`, `queue`, `settings`, `help`,
 `mini-player`.
 
+Settings: `live-delivery`, `mixtape-format`, `output-device` (only whether it is
+the default), `follow-alert`, `auto-update`, `play-on-open`, `open-at-login`.
+
 Features: `play-live`, `play-mixtape`, `play-recording`, `seek`, `skip`,
 `volume`, `mute`, `mini-player`, `sleep-timer`, `cast`, `output-device`,
 `full-screen`, `tracklist-copy`, `open-source-link`,

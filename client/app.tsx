@@ -46,8 +46,8 @@ import {
 } from "./lib/stream-info"
 import {
 	reportProblem,
-	track,
 	useListeningUsage,
+	useSettingsUsage,
 	useViewUsage,
 	used,
 } from "./lib/usage"
@@ -813,16 +813,11 @@ export function NTS() {
 	const setPreference = useCallback(
 		function (change: Partial<Preferences>) {
 			updatePreferences((prefs) => ({ ...prefs, ...change }))
-			for (const [name, value] of Object.entries(change)) {
-				track({
-					kind: "setting",
-					name,
-					value: value === true ? "on" : value === false ? "off" : String(value),
-				})
-			}
 		},
 		[updatePreferences],
 	)
+
+	useSettingsUsage(preferences, openAtLogin, shown)
 
 	// Nothing is counted until this has been put in front of someone.
 	const asking = usageAvailable && preferences.usage === "ask"

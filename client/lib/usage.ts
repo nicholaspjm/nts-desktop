@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 
-import type { ProblemArea, UsageEvent } from "~/lib/usage"
+import type { Preferences } from "~/lib/preferences"
+import { type ProblemArea, type UsageEvent, settingsOf } from "~/lib/usage"
 import { electron } from "../electron"
 import type { PlayerStatus } from "./playback"
 
@@ -52,6 +53,32 @@ export function watchForProblems(): void {
 }
 
 const since = (at: number) => Math.round((Date.now() - at) / 1000)
+
+/**
+ * What the settings are set to. Sent whenever the window opens or one changes;
+ * the main process keeps it to once a day for each.
+ */
+export function useSettingsUsage(
+	preferences: Preferences,
+	openAtLogin: { available: boolean; on: boolean },
+	shown: boolean,
+): void {
+	useEffect(
+		function () {
+			if (!shown || preferences.usage !== "yes") {
+				return
+			}
+			const settings = settingsOf(preferences)
+			if (openAtLogin.available) {
+				settings["open-at-login"] = openAtLogin.on ? "on" : "off"
+			}
+			for (const [name, value] of Object.entries(settings)) {
+				track({ kind: "setting", name, value })
+			}
+		},
+		[preferences, openAtLogin, shown],
+	)
+}
 
 /** How long each page was looked at. */
 export function useViewUsage(view: string): void {
