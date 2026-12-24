@@ -1,3 +1,18 @@
 .frame {
 	display: none;
 }
+
+/* Mixcloud's widget only starts once it is on screen, so hiding it or moving it
+   outside the window leaves the show loading forever. It sits behind the app at
+   its normal size instead, where it counts as visible and is never seen. */
+.rendered {
+	position: fixed;
+	left: 0;
+	bottom: 0;
+	width: 300px;
+	height: 60px;
+	border: 0;
+	opacity: 0;
+	pointer-events: none;
+	z-index: -1;
+}

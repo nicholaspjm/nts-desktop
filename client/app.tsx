@@ -165,7 +165,7 @@ export function NTS() {
 	const mix = useMixtapes()
 
 	const channel = active?.kind === "channel" ? active.id : null
-	useMetadata(archivePlaying ? "show" : channel, show, live)
+	useMetadata(archivePlaying ? "show" : channel, playingShow, live)
 
 	const mixtape = useMemo(
 		function () {
@@ -679,6 +679,9 @@ export function NTS() {
 			// rather than wherever the last one had got to.
 			setActive(null)
 			setPlayingShow(show)
+			// A seek belongs to the show it was made in. Left behind, the next
+			// player reads it as a request and starts part way through.
+			setSeek(null)
 			setPosition(0)
 			setDuration(0)
 			setLooped(0)
@@ -698,6 +701,18 @@ export function NTS() {
 
 	const handleArchiveStop = useCallback(function () {
 		setArchiveLive(false)
+	}, [])
+
+	// Reaching the end is not a pause. Nothing asked for it, so the request to
+	// play has to be cleared here or the show goes on claiming to be playing.
+	const handleArchiveEnd = useCallback(function () {
+		setArchivePlaying(false)
+		setArchiveLive(false)
+		setSeek(null)
+		setPosition(0)
+		// Mixcloud's widget stays parked at the end and ends again the moment it
+		// is played, so it gets a fresh one. This is part of its key.
+		setLooped((n) => n + 1)
 	}, [])
 
 	// Progress is proof. The play event alone was not enough to trust, and this
@@ -1073,10 +1088,11 @@ export function NTS() {
 					playing={archivePlaying}
 					onPlay={handleArchivePlay}
 					onStop={handleArchiveStop}
+					onEnd={handleArchiveEnd}
 					onLoad={setDuration}
 					onProgress={handleArchiveProgress}
 					seek={seek}
-					volume={preferences.volume}
+					volume={muted ? 0 : preferences.volume * fade}
 				/>
 			)}
 			{playingShow?.source?.source === "soundcloud" && (
@@ -1086,10 +1102,11 @@ export function NTS() {
 					playing={archivePlaying}
 					onPlay={handleArchivePlay}
 					onStop={handleArchiveStop}
+					onEnd={handleArchiveEnd}
 					onLoad={setDuration}
 					onProgress={handleArchiveProgress}
 					seek={seek}
-					volume={preferences.volume}
+					volume={muted ? 0 : preferences.volume * fade}
 				/>
 			)}
 

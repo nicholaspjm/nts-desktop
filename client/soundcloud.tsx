@@ -8,6 +8,7 @@ type Props = {
 	show: ShowInfo | null
 	playing: boolean
 	onStop: () => void
+	onEnd: () => void
 	onPlay: () => void
 	onProgress: (pos: number) => void
 	onLoad: (dur: number) => void
@@ -35,6 +36,7 @@ export function Soundcloud(props: Props) {
 		show,
 		playing,
 		onStop,
+		onEnd,
 		onPlay,
 		onProgress,
 		onLoad,
@@ -50,6 +52,11 @@ export function Soundcloud(props: Props) {
 	// directly without seeing a stale value.
 	const wanted = useRef(playing)
 	wanted.current = playing
+
+	// The volume is needed again when the widget becomes ready, which happens
+	// once, long after the effect below first ran with nothing to apply it to.
+	const level = useRef(volume)
+	level.current = volume
 
 	useEffect(
 		function () {
@@ -68,7 +75,7 @@ export function Soundcloud(props: Props) {
 			const w = SC.Widget(ref.current)
 			w.bind(Events.PLAY, onPlay)
 			w.bind(Events.PAUSE, onStop)
-			w.bind(Events.FINISH, onStop)
+			w.bind(Events.FINISH, onEnd)
 			w.bind(Events.PLAY_PROGRESS, function (evt: { currentPosition: number }) {
 				const position = evt.currentPosition / 1000
 				const rounded = Math.round(position)
@@ -79,6 +86,8 @@ export function Soundcloud(props: Props) {
 				w.getDuration(function (duration: number) {
 					onLoad(duration / 1000)
 				})
+
+				w.setVolume(level.current * 100)
 
 				// Only if the app actually asked for playback. This used to play
 				// unconditionally, so opening a show to read its details started it.
@@ -105,7 +114,7 @@ export function Soundcloud(props: Props) {
 				}
 			}
 		},
-		[show, onStop, onLoad, onPlay, onProgress],
+		[show, onStop, onEnd, onLoad, onPlay, onProgress],
 	)
 
 	// Acts only on what the user asked for. This used to watch the playback

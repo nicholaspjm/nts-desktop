@@ -8,6 +8,7 @@ type Props = {
 	show: ShowInfo | null
 	playing: boolean
 	onStop: () => void
+	onEnd: () => void
 	onPlay: () => void
 	onProgress: (pos: number) => void
 	onLoad: (dur: number) => void
@@ -26,6 +27,7 @@ export function Mixcloud(props: Props) {
 		show,
 		playing,
 		onStop,
+		onEnd,
 		onPlay,
 		onProgress,
 		onLoad,
@@ -47,6 +49,31 @@ export function Mixcloud(props: Props) {
 
 			let cancelled = false
 			let bound = false
+			let known = false
+
+			// The widget answers 0 until it has loaded the audio, so one question at
+			// the start leaves the show with no length and the bar with nothing to
+			// scrub. It is asked again on progress until there is a real answer.
+			function measure() {
+				w.getDuration()
+					.then(function (duration) {
+						// Switching shows builds a new widget while this is still out, and
+						// a late answer would give the new show the old one's length.
+						if (cancelled || known || !(duration > 0)) {
+							return
+						}
+						known = true
+						onLoad(duration)
+					})
+					.catch(() => {})
+			}
+
+			function progress(pos: number) {
+				if (!known) {
+					measure()
+				}
+				onProgress(pos)
+			}
 
 			w.ready
 				.then(function () {
@@ -58,22 +85,10 @@ export function Mixcloud(props: Props) {
 					}
 					w.events.play.on(onPlay)
 					w.events.pause.on(onStop)
-					w.events.ended.on(onStop)
-					w.events.progress.on(onProgress)
+					w.events.ended.on(onEnd)
+					w.events.progress.on(progress)
 					bound = true
-					// Guarded like the binding above it. This component is keyed on the
-					// show, so switching shows builds a new one while this call is still
-					// out, and an unguarded answer sets the previous show's length on the
-					// current one: a thirty minute mix inherits a two hour scrub bar and
-					// seeking lands proportionally wrong.
-					w.getDuration()
-						.then(function (duration) {
-							if (cancelled) {
-								return
-							}
-							onLoad(duration)
-						})
-						.catch(() => {})
+					measure()
 					setWidget(w)
 				})
 				.catch((err) => console.error(err))
@@ -89,14 +104,14 @@ export function Mixcloud(props: Props) {
 				try {
 					w.events.play.off(onPlay)
 					w.events.pause.off(onStop)
-					w.events.ended.off(onStop)
-					w.events.progress.off(onProgress)
+					w.events.ended.off(onEnd)
+					w.events.progress.off(progress)
 				} catch {
 					// The iframe can be gone already, which is the case this is for.
 				}
 			}
 		},
-		[show, onLoad, onPlay, onStop, onProgress],
+		[show, onLoad, onPlay, onStop, onEnd, onProgress],
 	)
 
 	// As in soundcloud.tsx: only a request from the user seeks. Watching the
@@ -152,7 +167,9 @@ export function Mixcloud(props: Props) {
 			// delegated only to the src origin is dropped on the way, so the
 			// destination is named too or the routing silently does nothing.
 			allow="autoplay 'src' https://player-widget.mixcloud.com; speaker-selection 'src' https://player-widget.mixcloud.com; microphone 'src' https://player-widget.mixcloud.com"
-			className={css.frame}
+			className={css.rendered}
+			tabIndex={-1}
+			aria-hidden
 		/>
 	)
 }

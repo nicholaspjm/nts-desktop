@@ -1,0 +1,2 @@
+# The formatter expects LF, and Git on Windows checks files out as CRLF without this.
+* text=auto eol=lf
