@@ -35,11 +35,12 @@ be counted without an ID.
 | `kind` | `crash`, `hang`, `error`, `update-ok`, `update-failed` | |
 | `area` | `renderer`, `main`, `live`, `recording`, `cast`, `update` | |
 | `message` | `TypeError: x is undefined` | Up to 300 characters, with file paths, addresses and anything quoted removed |
-| `where` | `player.tsx:120` | File and line inside the app |
+| `where` | `index-U_O6k8OG.js:44:1201` | File and position inside the built app |
 
 ## 2. Detailed usage (off unless you say yes)
 
-Asked once, on first launch. `install` is a random ID made on your computer. It
+Asked once, on first launch. Nothing at all is sent until that question has been
+on screen. `install` is a random ID made on your computer. It
 is not tied to your name or an account. Turning this off deletes it.
 
 `POST /v1/events`:
@@ -71,16 +72,23 @@ working out when people listen.
 | `milestone` | `opened`, `first-play`, `first-recording`, `first-favourite`, `second-day` | Time since first open | |
 
 Screens: `home`, `schedule`, `explore`, `mixtapes`, `episode`, `show`,
-`collections`, `favourites`, `history`, `moments`, `queue`, `settings`, `help`,
+`search`, `collections`, `favourites`, `history`, `moments`, `queue`, `settings`, `help`,
 `mini-player`.
 
 Features: `play-live`, `play-mixtape`, `play-recording`, `seek`, `skip`,
 `volume`, `mute`, `mini-player`, `sleep-timer`, `cast`, `output-device`,
-`tracklist-open`, `tracklist-copy`, `track-lookup`, `open-source-link`,
+`full-screen`, `tracklist-copy`, `open-source-link`,
 `search`, `filter`, `tag`, `favourite`, `follow`, `follow-alert`, `resume`,
 `moment-save`, `moment-open`, `similar`, `show-page`, `collection`, `queue-add`,
-`queue-play`, `open-at-login`, `alarm`, `export`, `shortcut`, `media-key`,
+`queue-play`, `open-at-login`, `shortcut`, `media-key`,
 `tray`, `report-bug`, `history-clear`, `update-install`.
+
+A computer counts as active on a day if its window was opened or something was
+played. Sitting in the tray with nothing playing does not count.
+
+`POST /v1/forget` with `{ "install": "random-uuid" }` deletes everything sent
+under that ID. The app calls it when detailed usage is turned off, and keeps
+trying if it is offline at the time.
 
 ## Never collected
 

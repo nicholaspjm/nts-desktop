@@ -1,11 +1,16 @@
+import { useEffect } from "react"
+
+import { rememberSearch } from "~/lib/library"
+import { useLibrary } from "../lib/library"
 import {
 	type SearchState,
 	type SortOrder,
 	isShowURL,
 	sortResults,
 } from "../lib/search"
+import { track, used } from "../lib/usage"
 import css from "../shell.module.css"
-import { Tags } from "../shell/shared"
+import { EpisodeGrid, LoadMore } from "../shell/tiles"
 
 type SearchProps = {
 	query: string
@@ -19,7 +24,24 @@ type SearchProps = {
 export function SearchView(props: SearchProps) {
 	const { query, onQuery, state, order, onOrder, onOpen } = props
 	const pasted = isShowURL(query)
-	const results = sortResults(state.results, order)
+	const results = sortResults(state.tiles, order)
+	const { library, updateLibrary } = useLibrary()
+
+	// A search counts as one worth offering again once something came of it.
+	const remember = () => updateLibrary((lib) => rememberSearch(lib, query))
+
+	const { asked, loading, error, total } = state
+	const settled = asked && !loading && !error && !pasted
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once per search, however many pages it runs to
+	useEffect(
+		function () {
+			if (settled) {
+				used("search")
+				track({ kind: "search", name: total > 0 ? "results" : "empty" })
+			}
+		},
+		[settled],
+	)
 
 	return (
 		<>
@@ -32,8 +54,13 @@ export function SearchView(props: SearchProps) {
 					aria-label="Search"
 					onChange={(e) => onQuery(e.target.value)}
 					onKeyDown={(e) => {
-						if (e.key === "Enter" && pasted) {
+						if (e.key !== "Enter") {
+							return
+						}
+						if (pasted) {
 							onOpen(query.trim())
+						} else {
+							remember()
 						}
 					}}
 				/>
@@ -46,7 +73,7 @@ export function SearchView(props: SearchProps) {
 						Open
 					</button>
 				) : null}
-				{state.results.length > 0 ? (
+				{state.tiles.length > 0 ? (
 					<select
 						className={css.barSelect}
 						value={order}
@@ -63,49 +90,48 @@ export function SearchView(props: SearchProps) {
 			{pasted ? (
 				<p className={css.empty}>That is a show link. Press Open to load it.</p>
 			) : null}
+			{query === "" && library.searches.length > 0 ? (
+				<div className={css.filterGroup}>
+					<div className={css.filterLabel}>Recent</div>
+					<div className={css.filterChips}>
+						{library.searches.map((text) => (
+							<button
+								key={text}
+								type="button"
+								className={css.filterChip}
+								onClick={() => onQuery(text)}
+							>
+								{text}
+							</button>
+						))}
+						<button
+							type="button"
+							className={css.filterClear}
+							onClick={() => updateLibrary((lib) => ({ ...lib, searches: [] }))}
+						>
+							Clear
+						</button>
+					</div>
+				</div>
+			) : null}
 			{state.loading ? <p className={css.empty}>Searching…</p> : null}
 			{state.error ? <p className={css.empty}>Search failed.</p> : null}
 			{!state.loading &&
 			!state.error &&
-			query.trim().length >= 2 &&
+			state.asked &&
 			!pasted &&
-			state.results.length === 0 ? (
+			state.tiles.length === 0 ? (
 				<p className={css.empty}>Nothing found.</p>
 			) : null}
 
-			<div className={css.grid}>
-				{results.map(function (result) {
-					return (
-						<button
-							key={result.url}
-							type="button"
-							className={css.tile}
-							onClick={() => onOpen(result.url)}
-						>
-							<div
-								className={css.tileArt}
-								style={
-									result.image
-										? { backgroundImage: `url(${result.image})` }
-										: undefined
-								}
-							/>
-							<div className={css.tileBody}>
-								<h2 className={css.tileTitle}>{result.title}</h2>
-								<p className={css.tileSub}>
-									{[result.date, result.location].filter(Boolean).join(" · ")}
-								</p>
-								<Tags
-									genres={result.genres}
-									moods={result.moods}
-									maxGenres={3}
-									maxMoods={1}
-								/>
-							</div>
-						</button>
-					)
-				})}
-			</div>
+			<EpisodeGrid
+				episodes={results}
+				onOpen={function (url) {
+					remember()
+					onOpen(url)
+				}}
+			/>
+			<LoadMore list={state} />
 		</>
 	)
 }

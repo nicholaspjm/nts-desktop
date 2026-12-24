@@ -1,11 +1,14 @@
 import classnames from "classnames"
 import logo from "../../logos/nts.svg"
+import type { Page, Section } from "../lib/pages"
 import css from "../shell.module.css"
-import type { View } from "./shared"
+
+// The last episode opened, wherever it was opened from.
+export type NavItem = Section | "episode"
 
 type NavProps = {
-	view: View
-	onView: (view: View) => void
+	view: Page["view"]
+	onView: (view: NavItem) => void
 	hasArchive: boolean
 	onHelp: () => void
 }
@@ -13,16 +16,16 @@ type NavProps = {
 export function Nav(props: NavProps) {
 	const { view, onView, onHelp } = props
 
-	const items: Array<{ id: View; label: string }> = [
+	const items: Array<{ id: NavItem; label: string }> = [
 		{ id: "live", label: "Live" },
 		{ id: "explore", label: "Explore" },
 		{ id: "mixtapes", label: "Mixtapes" },
 		{ id: "schedule", label: "Schedule" },
 		{ id: "search", label: "Search" },
-		{ id: "history", label: "History" },
+		{ id: "library", label: "Library" },
 	]
 	if (props.hasArchive) {
-		items.push({ id: "archive", label: "Archive" })
+		items.push({ id: "episode", label: "Archive" })
 	}
 
 	return (

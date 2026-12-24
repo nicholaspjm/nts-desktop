@@ -165,21 +165,22 @@ jobs:
             echo "verified $found app bundle(s)"
           fi
 
-      # arm64 and x64 mean nothing to most people downloading this.
-      - name: Give the installers readable names
+      # arm64 and x64 mean nothing to most people downloading this. The zips keep
+      # their names: latest-mac.yml lists them, and so do the disk images, but
+      # updates only ever use the zips.
+      - name: Give the Mac installers readable names
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           cd bundle
-          for f in *-mac-arm64.dmg; do
-            [ -e "$f" ] && mv "$f" "NTS-Desktop-Mac-Apple-Silicon.dmg"
-          done
-          for f in *-mac-x64.dmg; do
-            [ -e "$f" ] && mv "$f" "NTS-Desktop-Mac-Intel.dmg"
-          done
-          for f in *-Windows.exe; do
-            [ -e "$f" ] && mv "$f" "NTS-Desktop-Windows.exe"
-          done
-          ls -la
+          mv NTS-Desktop-Mac-arm64.dmg NTS-Desktop-Mac-Apple-Silicon.dmg
+          mv NTS-Desktop-Mac-x64.dmg NTS-Desktop-Mac-Intel.dmg
+
+      # Running copies update themselves from these files. A name or checksum that
+      # does not match strands everyone on the version they have, so it is checked
+      # here and not found out later.
+      - name: Check the update files
+        run: node scripts/check-update-files.mjs bundle ${{ matrix.artifact }}
 
       - name: Upload
         uses: actions/upload-artifact@v4
@@ -187,7 +188,11 @@ jobs:
           name: installer-${{ matrix.artifact }}
           path: |
             bundle/*.exe
+            bundle/*.exe.blockmap
             bundle/*.dmg
+            bundle/*.zip
+            bundle/*.zip.blockmap
+            bundle/latest*.yml
           if-no-files-found: error
 
   release:

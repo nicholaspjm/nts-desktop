@@ -1,5 +1,7 @@
 import classnames from "classnames"
 import { artwork } from "~/lib/media"
+import type { Tag } from "~/lib/tags"
+import type { UpdateState } from "../lib/controls"
 import type { AudioOutput } from "../lib/outputs"
 import type { PlayerStatus, StreamSource as Source } from "../lib/playback"
 import css from "../shell.module.css"
@@ -32,16 +34,6 @@ export function artLayers(url: string): string {
 	return `url(${url}), url(${artwork(url, 400)})`
 }
 
-export type View =
-	| "live"
-	| "explore"
-	| "mixtapes"
-	| "schedule"
-	| "search"
-	| "archive"
-	| "history"
-	| "settings"
-
 export type MenuAction =
 	| "schedule"
 	| "explore"
@@ -49,6 +41,8 @@ export type MenuAction =
 	| "quit"
 	| "report-problem"
 	| "open-releases"
+	| "update-download"
+	| "update-install"
 	| "open-logs"
 
 export type WindowAction = "minimize" | "maximize" | "close" | "mini"
@@ -74,25 +68,19 @@ export function time(date: Date): string {
 	return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 }
 
-/** A genre or mood, as either a bare name or the API's own id and name pair. */
-export type TagLike = string | { id: string; name: string }
-
-function tagKey(tag: TagLike): string {
-	return typeof tag === "string" ? tag : tag.id
-}
-
-function tagName(tag: TagLike): string {
-	return typeof tag === "string" ? tag : tag.name
-}
+export type OnTag = (kind: "genre" | "mood", tag: Tag) => void
 
 type TagsProps = {
-	genres?: TagLike[]
-	moods?: TagLike[]
+	genres?: Tag[]
+	moods?: Tag[]
 	// Genres run to a dozen on some shows, and a card is not the place for all
 	// of them. Moods are capped separately because there are only ten in total
 	// and an episode rarely carries more than two.
 	maxGenres?: number
 	maxMoods?: number
+	// Given where a tag can be clicked. Left out inside a tile, which is already
+	// one button.
+	onTag?: OnTag
 }
 
 /**
@@ -108,24 +96,38 @@ type TagsProps = {
  * label than a fact.
  */
 export function Tags(props: TagsProps) {
-	const { genres = [], moods = [], maxGenres = 6, maxMoods = 3 } = props
+	const { genres = [], moods = [], maxGenres = 6, maxMoods = 3, onTag } = props
 
 	if (genres.length === 0 && moods.length === 0) {
 		return null
 	}
 
+	function draw(kind: "genre" | "mood", tag: Tag) {
+		const look = classnames(css.tag, { [css.tagMood]: kind === "mood" })
+		if (!onTag) {
+			return (
+				<span key={tag.id} className={look}>
+					{tag.name}
+				</span>
+			)
+		}
+		return (
+			<button
+				key={tag.id}
+				type="button"
+				className={classnames(look, css.tagButton)}
+				title={`More ${tag.name} in Explore`}
+				onClick={() => onTag(kind, tag)}
+			>
+				{tag.name}
+			</button>
+		)
+	}
+
 	return (
 		<div className={css.tags}>
-			{genres.slice(0, maxGenres).map((tag) => (
-				<span key={tagKey(tag)} className={css.tag}>
-					{tagName(tag)}
-				</span>
-			))}
-			{moods.slice(0, maxMoods).map((tag) => (
-				<span key={tagKey(tag)} className={classnames(css.tag, css.tagMood)}>
-					{tagName(tag)}
-				</span>
-			))}
+			{genres.slice(0, maxGenres).map((tag) => draw("genre", tag))}
+			{moods.slice(0, maxMoods).map((tag) => draw("mood", tag))}
 		</div>
 	)
 }
@@ -174,4 +176,21 @@ export function clock(seconds: number): string {
 	const m = Math.floor((whole % 3600) / 60)
 	const sec = String(whole % 60).padStart(2, "0")
 	return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`
+}
+
+/** What there is to do about a new version, if anything. */
+export function updateOffer(
+	update: UpdateState | null,
+): { id: MenuAction; label: string } | null {
+	switch (update?.status) {
+		case "ready":
+			return { id: "update-install", label: `Restart to update to ${update.latest}` }
+		case "available":
+			return { id: "update-download", label: `Download ${update.latest}` }
+		// It could not be done from here, so this is the way to do it by hand.
+		case "failed":
+			return { id: "open-releases", label: `Get ${update.latest}` }
+		default:
+			return null
+	}
 }

@@ -12,6 +12,13 @@ directories:
 afterPack: scripts/adhoc-sign.cjs
 afterSign: scripts/notarize.cjs
 
+# Written into the app, so it knows where to look for a newer version. Nothing is
+# published from here: the release workflow attaches the files.
+publish:
+  provider: github
+  owner: nicholaspjm
+  repo: nts-desktop
+
 mac:
   icon: app/icon.icns
   # Notarisation requires the hardened runtime. The entitlements give back only
@@ -30,17 +37,25 @@ mac:
   # that reports what Apple actually said.
   notarize: false
   category: public.app-category.music
-  artifactName: "NTS-Desktop-${version}-mac-${arch}.${ext}"
+  # The zip is what an installed copy updates itself from. Nobody downloads it by
+  # hand, so it keeps its plain name.
+  artifactName: "NTS-Desktop-Mac-${arch}.${ext}"
   target:
     - target: dmg
       arch:
         # Both Apple Silicon and Intel, so one download covers any Mac.
         - arm64
         - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
 
 win:
   icon: logos/logo.png
-  artifactName: "NTS-Desktop-${version}-Windows.${ext}"
+  # The same name every time, because the website and the README link to it, and
+  # because latest.yml, which running copies read, names this exact file.
+  artifactName: "NTS-Desktop-Windows.${ext}"
   target:
     - target: nsis
       arch:

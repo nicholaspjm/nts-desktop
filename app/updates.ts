@@ -1,95 +1,96 @@
-import { net } from "electron"
+import { app } from "electron"
+import { autoUpdater } from "electron-updater"
 
-export type UpdateCheck = {
+import * as diagnostics from "./diagnostics"
+import * as usage from "./usage"
+
+export type UpdateState = {
 	current: string
 	latest: string | null
-	newer: boolean
-	url: string
+	// "ready" means it is downloaded and installs on the next quit.
+	status: "none" | "available" | "downloading" | "ready" | "failed"
 }
 
-// Not the API. api.github.com allows 60 unauthenticated requests an hour per
-// address, which is plenty for one check at launch but not for everyone sharing
-// an office or a carrier NAT. The releases page redirects to the tagged version,
-// so the redirect target alone gives the number, with no quota involved.
-const LATEST = "https://github.com/nicholaspjm/nts-desktop/releases/latest"
+const FIRST_CHECK = 20_000
+const EVERY = 6 * 60 * 60 * 1000
 
-/** Compares dotted versions numerically, so 0.10.0 beats 0.9.0. */
-function isNewer(latest: string, current: string): boolean {
-	const a = latest.replace(/^v/, "").split(".").map(Number)
-	const b = current.replace(/^v/, "").split(".").map(Number)
-	for (let i = 0; i < Math.max(a.length, b.length); i++) {
-		const x = a[i] ?? 0
-		const y = b[i] ?? 0
-		if (x !== y) {
-			return x > y
-		}
-	}
-	return false
+let state: UpdateState = { current: "", latest: null, status: "none" }
+let announce: (state: UpdateState) => void = () => {}
+
+function set(next: Partial<UpdateState>) {
+	state = { ...state, ...next }
+	announce(state)
 }
+
+export const current = (): UpdateState => ({ ...state, current: app.getVersion() })
 
 /**
- * Asks GitHub what the latest release is.
+ * Keeps the app up to date without getting in the way of the radio.
  *
- * Runs in the main process so the renderer's CSP does not need to allow
- * api.github.com, and so a failure here is silent rather than a console error
- * in front of the user. Nothing is downloaded or installed: it only reports.
+ * A new version downloads in the background and goes in when the app is next
+ * quit. Nothing restarts by itself: that would stop whatever is playing.
  */
-export function checkForUpdate(current: string): Promise<UpdateCheck> {
-	return new Promise(function (resolve) {
-		const fallback: UpdateCheck = {
-			current,
-			latest: null,
-			newer: false,
-			url: LATEST,
+export function start(
+	automatic: boolean,
+	onChange: (state: UpdateState) => void,
+): void {
+	announce = onChange
+	state.current = app.getVersion()
+
+	// A copy from the Microsoft Store is updated by the Store, and one running
+	// from source has nothing to update.
+	if (!app.isPackaged || process.windowsStore) {
+		return
+	}
+
+	autoUpdater.logger = null
+	autoUpdater.autoInstallOnAppQuit = true
+	setAutomatic(automatic)
+
+	autoUpdater.on("update-available", (info) =>
+		set({
+			latest: info.version,
+			status: autoUpdater.autoDownload ? "downloading" : "available",
+		}),
+	)
+	autoUpdater.on("update-downloaded", (info) =>
+		set({ latest: info.version, status: "ready" }),
+	)
+	autoUpdater.on("error", function (error) {
+		// Being offline is not a fault. Failing part way through one is, and then
+		// the way to get it by hand is offered instead.
+		if (state.status === "downloading") {
+			diagnostics.record("update failed", String(error))
+			usage.problem("update-failed", "update", String(error))
+			set({ status: "failed" })
 		}
-
-		let settled = false
-		function finish(check: UpdateCheck) {
-			if (!settled) {
-				settled = true
-				clearTimeout(timer)
-				resolve(check)
-			}
-		}
-
-		function fromURL(url: string): UpdateCheck | null {
-			const match = /\/releases\/tag\/v?([0-9]+(?:\.[0-9]+)*)/.exec(url)
-			if (!match) {
-				return null
-			}
-			const latest = match[1]
-			return { current, latest, newer: isNewer(latest, current), url: LATEST }
-		}
-
-		const request = net.request({ url: LATEST, method: "HEAD" })
-		request.setHeader("User-Agent", "NTS-Desktop")
-
-		const timer = setTimeout(function () {
-			try {
-				request.abort()
-			} catch {}
-			finish(fallback)
-		}, 8000)
-
-		// The tag is in the redirect target, so read it there.
-		request.on("redirect", function (_status: number, _method: string, to: string) {
-			const found = fromURL(to)
-			if (found) {
-				try {
-					request.abort()
-				} catch {}
-				finish(found)
-			}
-		})
-
-		request.on("response", function (response) {
-			response.on("data", () => {})
-			response.on("end", function () {
-				finish(fallback)
-			})
-		})
-
-		request.on("error", () => finish(fallback))
-		request.end()
 	})
+
+	setTimeout(check, FIRST_CHECK)
+	setInterval(check, EVERY)
+}
+
+export function setAutomatic(automatic: boolean): void {
+	autoUpdater.autoDownload = automatic
+}
+
+function check() {
+	if (state.status === "ready" || state.status === "downloading") {
+		return
+	}
+	autoUpdater.checkForUpdates().catch(() => {})
+}
+
+/** Downloads one that was only announced. */
+export function download(): void {
+	if (state.status !== "available") {
+		return
+	}
+	set({ status: "downloading" })
+	autoUpdater.downloadUpdate().catch(() => {})
+}
+
+/** Quits, installs and opens again. Only ever because someone pressed it. */
+export function install(): void {
+	autoUpdater.quitAndInstall(true, true)
 }

@@ -2,7 +2,7 @@ import classnames from "classnames"
 import type { ChannelInfo, Info } from "../lib/live"
 import type { StreamSource as Source } from "../lib/playback"
 import css from "../shell.module.css"
-import { Tags, sameSource, time } from "../shell/shared"
+import { type OnTag, Tags, sameSource, time } from "../shell/shared"
 
 type ChannelCardProps = {
 	channel: 1 | 2
@@ -11,10 +11,12 @@ type ChannelCardProps = {
 	onPlay: () => void
 	onStop: () => void
 	onOpenNTS: () => void
+	onShow: (alias: string) => void
+	onTag: OnTag
 }
 
 export function ChannelCard(props: ChannelCardProps) {
-	const { channel, info, active, onPlay, onStop, onOpenNTS } = props
+	const { channel, info, active, onPlay, onStop, onOpenNTS, onShow, onTag } = props
 	const now = info?.now
 
 	return (
@@ -39,7 +41,13 @@ export function ChannelCard(props: ChannelCardProps) {
 				</div>
 				{now?.description ? <p className={css.cardDesc}>{now.description}</p> : null}
 				{now ? (
-					<Tags genres={now.genres} moods={now.moods} maxGenres={4} maxMoods={2} />
+					<Tags
+						genres={now.genres}
+						moods={now.moods}
+						maxGenres={4}
+						maxMoods={2}
+						onTag={onTag}
+					/>
 				) : null}
 				<div className={css.cardActions}>
 					<button
@@ -50,9 +58,18 @@ export function ChannelCard(props: ChannelCardProps) {
 						{active ? "Stop" : "Play"}
 					</button>
 					{now?.showAlias ? (
-						<button type="button" className={css.button} onClick={onOpenNTS}>
-							Open on NTS
-						</button>
+						<>
+							<button
+								type="button"
+								className={css.button}
+								onClick={() => onShow(now.showAlias)}
+							>
+								All episodes
+							</button>
+							<button type="button" className={css.button} onClick={onOpenNTS}>
+								Open on NTS
+							</button>
+						</>
 					) : null}
 				</div>
 				{info?.next ? (
@@ -71,10 +88,12 @@ type LiveProps = {
 	onPlay: (source: Source) => void
 	onStop: () => void
 	onOpenNTS: (channel: 1 | 2) => void
+	onShow: (alias: string) => void
+	onTag: OnTag
 }
 
 export function LiveView(props: LiveProps) {
-	const { live, source, onPlay, onStop, onOpenNTS } = props
+	const { live, source, onPlay, onStop, onOpenNTS, onShow, onTag } = props
 
 	return (
 		<>
@@ -91,6 +110,8 @@ export function LiveView(props: LiveProps) {
 							onPlay={() => onPlay({ kind: "channel", id })}
 							onStop={onStop}
 							onOpenNTS={() => onOpenNTS(id)}
+							onShow={onShow}
+							onTag={onTag}
 						/>
 					)
 				})}

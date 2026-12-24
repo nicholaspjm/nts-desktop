@@ -9,8 +9,8 @@ export type NowPlaying = {
 	subtitle: string
 	image: string
 	description: string
-	genres: (string | Tag)[]
-	moods: (string | Tag)[]
+	genres: Tag[]
+	moods: Tag[]
 	location: string
 	showAlias: string
 	starts: Date | null
@@ -68,7 +68,7 @@ export function describe(
 
 	const onAir = (active.id === 1 ? live?.channel1 : live?.channel2)?.now
 	return {
-		title: onAir?.name ?? `Channel ${active.id}`,
+		title: onAir?.name ?? `NTS ${active.id}`,
 		subtitle: onAir?.location
 			? `NTS ${active.id} - ${onAir.location}`
 			: `NTS ${active.id}`,

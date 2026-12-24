@@ -5,7 +5,7 @@ import type { UpdateState } from "../lib/controls"
 import type { AudioOutput } from "../lib/outputs"
 import css from "../shell.module.css"
 import { CastButton } from "./cast-button"
-import { type MenuAction, type WindowAction, isMac } from "./shared"
+import { type MenuAction, type WindowAction, isMac, updateOffer } from "./shared"
 
 type TitleBarProps = {
 	onMini: () => void
@@ -95,11 +95,9 @@ export function TitleBar(props: TitleBarProps) {
 		{ id: "quit", label: "Quit" },
 	]
 
-	if (update?.newer) {
-		items.unshift({
-			id: "open-releases",
-			label: `Update available: ${update.latest}`,
-		})
+	const offer = updateOffer(update)
+	if (offer) {
+		items.unshift(offer)
 	}
 
 	return (
@@ -116,7 +114,7 @@ export function TitleBar(props: TitleBarProps) {
 						<circle cx="8" cy="8" r="1.4" fill="currentColor" />
 						<circle cx="13" cy="8" r="1.4" fill="currentColor" />
 					</svg>
-					{update?.newer ? <span className={css.updateDot} /> : null}
+					{offer ? <span className={css.updateDot} /> : null}
 				</button>
 
 				{open ? (
@@ -177,7 +175,7 @@ export function TitleBar(props: TitleBarProps) {
 									key={item.id}
 									type="button"
 									className={classnames(css.menuItem, {
-										[css.menuItemHighlight]: item.id === "open-releases",
+										[css.menuItemHighlight]: item === offer,
 									})}
 									onClick={() => {
 										setOpen(false)

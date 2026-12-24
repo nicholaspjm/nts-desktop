@@ -1,5 +1,7 @@
 import { useEffect } from "react"
 
+import { used } from "./usage"
+
 /**
  * Whether typing into this element should win over a shortcut.
  *
@@ -59,6 +61,7 @@ export function useKeydown(key: string, handler: () => void, deps: any[] = []) {
 			}
 
 			evt.preventDefault()
+			used("shortcut")
 			handler()
 		}
 

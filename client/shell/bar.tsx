@@ -3,7 +3,9 @@ import type { SleepTimer } from "../lib/controls"
 import type { NowPlaying } from "../lib/now-playing"
 import type { PlayerStatus, StreamSource as Source } from "../lib/playback"
 import type { StreamHealth, StreamProbe } from "../lib/stream-info"
+import { used } from "../lib/usage"
 import css from "../shell.module.css"
+import { Bookmark, Next } from "./icons"
 import { STATUS_LABEL, StatusDot, clock, sameSource } from "./shared"
 import { SleepButton } from "./sleep-button"
 
@@ -37,6 +39,10 @@ type BarProps = {
 	onVolume: (volume: number) => void
 	onMute: () => void
 	onExpand: () => void
+	// Null when nothing is on, so there is no moment to save.
+	onMoment: (() => void) | null
+	// Null when nothing is lined up.
+	onNext: (() => void) | null
 }
 
 export function NowPlayingBar(props: BarProps) {
@@ -61,6 +67,8 @@ export function NowPlayingBar(props: BarProps) {
 		onVolume,
 		onMute,
 		onExpand,
+		onMoment,
+		onNext,
 	} = props
 	const { title, subtitle, image } = now
 
@@ -143,7 +151,10 @@ export function NowPlayingBar(props: BarProps) {
 						step={1}
 						value={Math.min(position, Math.floor(duration))}
 						aria-label="Seek"
-						onChange={(e) => onSeek(Number(e.target.value))}
+						onChange={function (e) {
+							used("seek")
+							onSeek(Number(e.target.value))
+						}}
 					/>
 					<span className={css.scrubTime}>{clock(duration)}</span>
 				</div>
@@ -191,6 +202,29 @@ export function NowPlayingBar(props: BarProps) {
 				onClick={onToggle}
 			>
 				{playing ? "Stop" : "Play"}
+			</button>
+
+			{onNext ? (
+				<button
+					type="button"
+					className={classnames(css.iconButton, css.barIcon)}
+					onClick={onNext}
+					aria-label="Play the next in the queue"
+					title="Play the next in the queue"
+				>
+					<Next />
+				</button>
+			) : null}
+
+			<button
+				type="button"
+				className={classnames(css.iconButton, css.barIcon)}
+				disabled={!onMoment}
+				onClick={onMoment ?? undefined}
+				aria-label="Save this moment"
+				title="Save this moment (S)"
+			>
+				<Bookmark />
 			</button>
 
 			<button

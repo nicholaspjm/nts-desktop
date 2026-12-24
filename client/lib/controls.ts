@@ -1,6 +1,51 @@
 import { useEffect, useRef, useState } from "react"
 
+import type { UpdateState } from "~/app/updates"
 import { electron } from "../electron"
+import { used } from "./usage"
+import { useEvent } from "./use-event"
+
+type Transport = {
+	position: number
+	duration: number
+	seek: (to: number) => void
+}
+
+type KeyDetails = { seekTime?: number; seekOffset?: number }
+
+const SKIP = 30
+
+const PLAYERS = ["https://w.soundcloud.com", "https://player-widget.mixcloud.com"]
+
+const SEEKING = [
+	"nexttrack",
+	"previoustrack",
+	"seekforward",
+	"seekbackward",
+	"seekto",
+] as const
+
+/** Registers for these keys, and gives back the way to let go of them. */
+function register(
+	actions: readonly MediaSessionAction[],
+	act: (action: string, details: KeyDetails) => void,
+) {
+	const set = (action: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
+		try {
+			navigator.mediaSession?.setActionHandler(action, fn)
+		} catch {
+			// Older runtimes reject unknown actions; nothing to do about it.
+		}
+	}
+	for (const action of actions) {
+		set(action, (details) => act(action, details))
+	}
+	return function () {
+		for (const action of actions) {
+			set(action, null)
+		}
+	}
+}
 
 /**
  * Hardware media keys.
@@ -9,39 +54,71 @@ import { electron } from "../electron"
  * the page through the media session rather than as ordinary key events, so
  * they do nothing at all unless handlers are registered. For an app meant to
  * play in the background while you do something else, that matters.
+ *
+ * Next and previous move thirty seconds within a recording. Live radio has
+ * nowhere to skip to, so there they are left unregistered and the system shows
+ * them as unavailable.
  */
 export function useMediaKeys(
 	playing: boolean,
 	onPlay: () => void,
 	onStop: () => void,
+	transport: Transport | null,
 ) {
-	// Held in refs so re-registering does not depend on callback identity.
-	const play = useRef(onPlay)
-	const stop = useRef(onStop)
-	play.current = onPlay
-	stop.current = onStop
+	const latest = useRef({ playing, onPlay, onStop, transport })
+	latest.current = { playing, onPlay, onStop, transport }
 
-	useEffect(function () {
-		if (!("mediaSession" in navigator)) {
+	const act = useRef(function (action: string, details: KeyDetails) {
+		const { playing, onPlay, onStop, transport } = latest.current
+		used("media-key")
+
+		if (action === "play") {
+			if (!playing) {
+				onPlay()
+			}
 			return
 		}
-
-		const session = navigator.mediaSession
-		try {
-			session.setActionHandler("play", () => play.current())
-			session.setActionHandler("pause", () => stop.current())
-			session.setActionHandler("stop", () => stop.current())
-		} catch {
-			// Older runtimes reject unknown actions; nothing to do about it.
+		if (action === "pause" || action === "stop") {
+			onStop()
+			return
 		}
-
-		return function () {
-			try {
-				session.setActionHandler("play", null)
-				session.setActionHandler("pause", null)
-				session.setActionHandler("stop", null)
-			} catch {}
+		if (!transport || transport.duration <= 0) {
+			return
 		}
+		const to = (position: number) =>
+			transport.seek(Math.round(Math.min(transport.duration, Math.max(0, position))))
+		const step = details.seekOffset ?? SKIP
+		if (action === "nexttrack" || action === "seekforward") {
+			to(transport.position + step)
+		} else if (action === "previoustrack" || action === "seekbackward") {
+			to(transport.position - step)
+		} else if (action === "seekto" && details.seekTime !== undefined) {
+			to(details.seekTime)
+		}
+	})
+
+	useEffect(() => register(["play", "pause", "stop"], act.current), [])
+
+	const seekable = transport !== null && transport.duration > 0
+	useEffect(
+		function () {
+			if (seekable) {
+				return register(SEEKING, act.current)
+			}
+		},
+		[seekable],
+	)
+
+	// While a recording plays, the system gives the keys to the embedded player,
+	// which passes them on. See app/frame-audio.ts.
+	useEffect(function () {
+		function receive(evt: MessageEvent) {
+			if (PLAYERS.includes(evt.origin) && evt.data?.nts === "media-key") {
+				act.current(evt.data.action, evt.data)
+			}
+		}
+		window.addEventListener("message", receive)
+		return () => window.removeEventListener("message", receive)
 	}, [])
 
 	useEffect(
@@ -166,25 +243,21 @@ export function useHistory(refreshKey: number): HistoryEntry[] {
 	return entries
 }
 
-export type UpdateState = {
-	current: string
-	latest: string | null
-	newer: boolean
-}
+export type { UpdateState }
 
 /**
- * Asks the main process whether a newer release exists.
+ * What the main process is doing about a new version.
  *
- * Reports only. Nothing downloads or installs itself, and a failure is silent:
- * being unable to reach GitHub is not worth interrupting listening over.
+ * It downloads and installs them by itself. This only says how that is going.
  */
-export function useUpdateCheck(): UpdateState | null {
+export function useUpdate(): UpdateState | null {
 	const [state, setState] = useState<UpdateState | null>(null)
 
+	useEvent("update", setState)
 	useEffect(function () {
 		let cancelled = false
 		electron
-			.invoke("update-check")
+			.invoke("update")
 			.then(function (result: UpdateState | null) {
 				if (!cancelled && result) {
 					setState(result)

@@ -18,6 +18,8 @@ import {
 } from "electron"
 import serve from "electron-serve"
 
+import type { Library } from "~/lib/library"
+import type { ProblemArea, UsageEvent } from "~/lib/usage"
 import { serialise } from "./atomic"
 import { type CastDevice, CastDiscovery, type CastMedia, CastSession } from "./cast"
 import * as diagnostics from "./diagnostics"
@@ -28,10 +30,13 @@ import {
 	routeFrames,
 } from "./frame-audio"
 import * as history from "./history"
+import * as library from "./library"
 import * as preferences from "./preferences"
 import { show } from "./show"
 import { probeStream } from "./stream-probe"
-import { checkForUpdate } from "./updates"
+import * as updates from "./updates"
+import * as usage from "./usage"
+import * as windowState from "./window-state"
 
 import appIcon from "../logos/logo.png"
 import menubarOne from "../logos/menu-one.png"
@@ -87,8 +92,14 @@ export class NTSApplication {
 	}
 
 	async init() {
-		this.tray.on("click", () => this.toggle())
-		this.tray.on("right-click", () => this.openMenu())
+		this.tray.on("click", () => {
+			usage.used("tray")
+			this.toggle()
+		})
+		this.tray.on("right-click", () => {
+			usage.used("tray")
+			this.openMenu()
+		})
 
 		// @ts-expect-error: only supported on macOS
 		this.tray.on("drop-text", (_evt: IpcMainEvent, url: string) => this.openURL(url))
@@ -104,8 +115,70 @@ export class NTSApplication {
 
 		ipcMain.on("explore", () => this.openExplore())
 		ipcMain.on("playing", this.handlePlaying.bind(this))
-		ipcMain.on("preferences", (_evt: IpcMainEvent, prefs: preferences.Preferences) =>
-			this.storePreferences(prefs),
+		ipcMain.on(
+			"preferences",
+			(_evt: IpcMainEvent, prefs: preferences.Preferences) => {
+				void this.storePreferences(prefs)
+				this.applyPreferences(prefs)
+			},
+		)
+
+		// Favourites, moments, the queue and where each recording was left. The
+		// interface owns it while running, so this only reads it once and saves it.
+		ipcMain.handle("library", () => library.read())
+		ipcMain.on("library-save", (_evt: IpcMainEvent, next: Library) => {
+			void library.write(next)
+		})
+
+		// The details of a show without going to its page, which is what the queue
+		// needs to move on by itself.
+		ipcMain.handle("show-info", async (_evt: IpcMainInvokeEvent, url: string) => {
+			if (!url.startsWith(SHOWS)) {
+				return null
+			}
+			return show(url).catch(() => null)
+		})
+
+		// A followed show has come on air.
+		ipcMain.on(
+			"follow-alert",
+			(_evt: IpcMainEvent, alert: { name: string; channel: 1 | 2 }) => {
+				const notification = new Notification({
+					title: `${alert.name} is on NTS ${alert.channel}`,
+					body: "Click to listen.",
+				})
+				notification.on("click", () => {
+					this.open()
+					this.send("play-channel", alert.channel)
+				})
+				notification.show()
+			},
+		)
+
+		// The system holds this one, since it can be changed there as well.
+		ipcMain.handle("open-at-login", () => ({
+			available: canOpenAtLogin(),
+			on: opensAtLogin(),
+		}))
+		ipcMain.on("open-at-login", (_evt: IpcMainEvent, on: boolean) => {
+			if (canOpenAtLogin()) {
+				app.setLoginItemSettings({ openAtLogin: on, args: [AT_LOGIN] })
+			}
+		})
+
+		ipcMain.handle("is-open", () => this.isOpen())
+		ipcMain.handle("usage-available", () => usage.available)
+		ipcMain.on("usage", (_evt: IpcMainEvent, event: UsageEvent) => {
+			usage.record(event)
+		})
+		ipcMain.on(
+			"usage-problem",
+			(
+				_evt: IpcMainEvent,
+				p: { area: ProblemArea; message: string; stack?: string },
+			) => {
+				usage.problem("error", p.area, p.message, p.stack)
+			},
 		)
 
 		// The window has no frame, so its controls live in the renderer.
@@ -207,6 +280,7 @@ export class NTSApplication {
 			"https://mixcloud.com/",
 			"https://soundcloud.com/",
 			"https://www.soundcloud.com/",
+			"https://github.com/nicholaspjm/nts-desktop/",
 		]
 		ipcMain.on("open-external", (_evt: IpcMainEvent, url: string) => {
 			if (EXTERNAL_ALLOWED.some((prefix) => url.startsWith(prefix))) {
@@ -239,12 +313,19 @@ export class NTSApplication {
 		ipcMain.handle("history", () => history.read())
 		ipcMain.on("history-clear", () => this.clearHistory())
 
-		// Reports only: nothing is downloaded or installed.
-		ipcMain.handle("update-check", () => checkForUpdate(app.getVersion()))
+		ipcMain.handle("update", () => updates.current())
+		ipcMain.on("update-download", () => updates.download())
+		ipcMain.on("update-install", () => {
+			// Closing the window only hides it unless the app is on its way out.
+			quitting = true
+			usage.used("update-install")
+			updates.install()
+		})
 
-		ipcMain.on("report-problem", () =>
-			shell.openExternal("https://github.com/nicholaspjm/nts-desktop/issues/new"),
-		)
+		ipcMain.on("report-problem", () => {
+			usage.used("report-bug")
+			shell.openExternal(reportURL())
+		})
 		ipcMain.on("open-releases", () =>
 			shell.openExternal(
 				"https://github.com/nicholaspjm/nts-desktop/releases/latest",
@@ -262,6 +343,7 @@ export class NTSApplication {
 		)
 		app.on("before-quit", () => {
 			quitting = true
+			usage.close()
 		})
 		app.on("will-quit", () => {
 			// Leaves the device playing on purpose: it fetches the stream itself,
@@ -305,6 +387,11 @@ export class NTSApplication {
 				"renderer gone",
 				`reason=${details.reason} exitCode=${details.exitCode}`,
 			)
+			usage.problem(
+				"crash",
+				"renderer",
+				`${details.reason}, exit code ${details.exitCode}`,
+			)
 
 			// Reloading straight into the same crash would spin forever, so give
 			// up after a few in quick succession and leave the window alone with
@@ -328,6 +415,7 @@ export class NTSApplication {
 		})
 		this.window.webContents.on("unresponsive", () => {
 			diagnostics.record("renderer unresponsive", "window stopped responding")
+			usage.problem("hang", "renderer", "window stopped responding")
 		})
 		this.window.webContents.on("preload-error", (_evt, preloadPath, error) => {
 			diagnostics.record("preload error", `${preloadPath}: ${error?.message}`)
@@ -343,11 +431,33 @@ export class NTSApplication {
 			}
 		})
 
+		windowState.remember(this.window, () => this.mini)
+
+		const prefs = await preferences.read()
+		await usage.start({
+			counts: prefs.counts && prefs.noticeSeen,
+			detailed: prefs.usage === "yes",
+		})
+		updates.start(prefs.autoUpdate, (state) => this.send("update", state))
+
 		await this.loadClient()
 
 		// A real app window, so show it on launch rather than waiting for a click
-		// on a tray icon Windows tends to bury in the overflow flyout anyway.
-		this.open()
+		// on a tray icon Windows tends to bury in the overflow flyout anyway. Not
+		// when the computer opened it, since nobody asked to look at it.
+		if (!startedAtLogin()) {
+			this.open()
+		}
+	}
+
+	/** Puts a changed setting into effect in this half of the app. */
+	applyPreferences(prefs: preferences.Preferences) {
+		updates.setAutomatic(prefs.autoUpdate)
+		usage.setCounting(prefs.counts && prefs.noticeSeen)
+		usage.setDetailed(prefs.usage === "yes")
+		if (this.isOpen()) {
+			void usage.active()
+		}
 	}
 
 	async loadClient() {
@@ -456,11 +566,15 @@ export class NTSApplication {
 	}
 
 	close() {
-		this.window.webContents.send("close")
 		setTimeout(() => this.window.hide(), 10)
+		// It may be a while before anyone is back, if they come back at all.
+		void usage.flush()
 	}
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
+		if (channel !== null) {
+			void usage.active()
+		}
 		if (channel === 1 || channel === 2) {
 			this.setIcon(channel)
 			return
@@ -480,6 +594,7 @@ export class NTSApplication {
 
 	open() {
 		this.window.webContents.send("open")
+		void usage.active()
 
 		// This is an ordinary application window now, so it keeps whatever size
 		// and position the user left it at. No tray-relative placement, which was
@@ -632,6 +747,34 @@ export class NTSApplication {
 
 const mac = process.platform === "darwin"
 
+const AT_LOGIN = "--at-login"
+
+// Running from source, this would register the bare Electron program instead.
+const canOpenAtLogin = () => app.isPackaged && !process.windowsStore
+const opensAtLogin = () =>
+	canOpenAtLogin() && app.getLoginItemSettings({ args: [AT_LOGIN] }).openAtLogin
+const startedAtLogin = () =>
+	process.argv.includes(AT_LOGIN) ||
+	(mac && app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin)
+
+/** A new issue with the parts nobody remembers to include already filled in. */
+function reportURL(): string {
+	const system = mac ? "macOS" : process.platform === "win32" ? "Windows" : "Linux"
+	const body = [
+		"**What happened?**",
+		"",
+		"",
+		"**What were you doing just before?**",
+		"",
+		"",
+		"---",
+		`NTS Desktop ${app.getVersion()}, ${system} ${process.getSystemVersion()} (${process.arch})`,
+	].join("\n")
+	const url = new URL("https://github.com/nicholaspjm/nts-desktop/issues/new")
+	url.searchParams.set("body", body)
+	return url.toString()
+}
+
 function makeAppMenu(): Menu {
 	return Menu.buildFromTemplate([
 		{ role: "appMenu" },
@@ -664,9 +807,11 @@ const MAIN_MIN_HEIGHT = 560
 function makeWindow(): BrowserWindow {
 	// A normal application window, not the old 360x270 frameless popup that was
 	// pinned to a screen corner and vanished the moment it lost focus.
+	const { maximized, ...bounds } = windowState.restore()
 	const window = new BrowserWindow({
-		width: 1100,
-		height: 720,
+		width: windowState.WIDTH,
+		height: windowState.HEIGHT,
+		...bounds,
 		minWidth: MAIN_MIN_WIDTH,
 		minHeight: MAIN_MIN_HEIGHT,
 		show: false,
@@ -692,6 +837,11 @@ function makeWindow(): BrowserWindow {
 			preload: path.resolve(__dirname, "preload.js"),
 		},
 	})
+
+	if (maximized) {
+		// Maximising also shows the window, so it waits until it is being shown.
+		window.once("show", () => window.maximize())
+	}
 
 	// Closing the window keeps the app alive in the tray so audio continues.
 	window.on("close", function (evt) {

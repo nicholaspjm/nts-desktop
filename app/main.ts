@@ -2,15 +2,18 @@ import { app } from "electron"
 
 import { NTSApplication } from "./application"
 import * as diagnostics from "./diagnostics"
+import * as usage from "./usage"
 
 let application: NTSApplication | null = null
 
 // A crash with nothing written down is a bug report that says "it stopped".
 process.on("uncaughtException", (error) => {
 	diagnostics.record("uncaught exception", error?.stack ?? String(error))
+	usage.problem("error", "main", String(error), error?.stack)
 })
 process.on("unhandledRejection", (reason) => {
 	diagnostics.record("unhandled rejection", String(reason))
+	usage.problem("error", "main", String(reason), (reason as Error)?.stack)
 })
 
 async function main() {

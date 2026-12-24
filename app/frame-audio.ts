@@ -186,6 +186,29 @@ const HOOK = `(function () {
 		return state.targets.length
 	}
 
+	// The system hands media keys to whichever frame is making the sound, so for a
+	// recording they arrive here. Passed up to the app, which is the only one that
+	// knows what they should do. The player's own handlers are kept out, or both
+	// would act on the same press.
+	var media = navigator.mediaSession
+	if (media) {
+		var set = media.setActionHandler.bind(media)
+		var actions = ["play", "pause", "stop", "nexttrack", "previoustrack", "seekforward", "seekbackward", "seekto"]
+		actions.forEach(function (action) {
+			try {
+				set(action, function (details) {
+					window.top.postMessage({
+						nts: "media-key",
+						action: action,
+						seekTime: details.seekTime,
+						seekOffset: details.seekOffset
+					}, "*")
+				})
+			} catch (err) {}
+		})
+		media.setActionHandler = function () {}
+	}
+
 	return "hooked"
 })()`
 

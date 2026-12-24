@@ -53,7 +53,9 @@ export type Playback = {
 
 export type Action =
 	| { type: "play-stream"; source: StreamSource }
-	| { type: "play-recording"; show: ShowInfo }
+	// `from` is where to start. Left out, a recording already in hand carries on
+	// and any other starts at the top.
+	| { type: "play-recording"; show: ShowInfo; from?: number }
 	| { type: "stop" }
 	| { type: "toggle" }
 	| { type: "seek"; to: number }
@@ -106,22 +108,25 @@ export function reduce(state: Playback, action: Action): Playback {
 			}
 
 		case "play-recording": {
-			const same = sameRecording(action.show, state.recording?.show)
-			return {
+			const { show, from } = action
+			const next: Playback = {
 				...state,
 				current: { kind: "recording" },
 				wanted: true,
-				recording:
-					same && state.recording
-						? state.recording
-						: {
-								show: action.show,
-								position: 0,
-								duration: 0,
-								seek: null,
-								audible: false,
-								run: 0,
-							},
+			}
+			if (sameRecording(show, state.recording?.show)) {
+				return from === undefined ? next : reduce(next, { type: "seek", to: from })
+			}
+			return {
+				...next,
+				recording: {
+					show,
+					position: from ?? 0,
+					duration: 0,
+					seek: from ? { to: from, id: 1 } : null,
+					audible: false,
+					run: 0,
+				},
 			}
 		}
 
@@ -221,7 +226,8 @@ export function usePlayback() {
 	const actions = useMemo(
 		() => ({
 			play: (source: StreamSource) => dispatch({ type: "play-stream", source }),
-			playRecording: (show: ShowInfo) => dispatch({ type: "play-recording", show }),
+			playRecording: (show: ShowInfo, from?: number) =>
+				dispatch({ type: "play-recording", show, from }),
 			stop: () => dispatch({ type: "stop" }),
 			toggle: () => dispatch({ type: "toggle" }),
 			seek: (to: number) => dispatch({ type: "seek", to }),

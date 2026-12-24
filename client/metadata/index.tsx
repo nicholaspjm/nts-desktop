@@ -1,69 +1,31 @@
 import { useEffect } from "react"
 
-import type { ShowInfo } from "~/app/show"
-import type { InfoState } from "~/client/lib/live"
-import type { Stream } from "~/lib/stream"
+import type { NowPlaying } from "~/client/lib/now-playing"
+import { artwork } from "~/lib/media"
 
-const artwork = [
-	{
-		type: "image/png",
-		src: "https://raw.githubusercontent.com/romeovs/nts-desktop/refs/heads/main/logos/logo.png",
-	},
-]
+/**
+ * What the system shows for this app: the window's title, and the card with the
+ * media keys on it. `station` is "NTS 1", "NTS 2" or "NTS", and null when
+ * nothing is on.
+ */
+export function useMetadata(station: string | null, now: NowPlaying) {
+	const { title, subtitle } = now
+	const image = artwork(now.image, 400)
 
-export function useMetadata(
-	playing: Stream | "show" | null,
-	show: ShowInfo | null,
-	live: InfoState,
-) {
 	useEffect(
 		function () {
-			if (!playing) {
+			if (!station) {
 				document.title = "NTS"
 				navigator.mediaSession.metadata = null
 				return
 			}
-
-			if (playing === 1) {
-				if (live.data) {
-					const title = `NTS 1 - ${live.data?.channel1.now.name}`
-					document.title = title
-					navigator.mediaSession.metadata = new MediaMetadata({
-						title,
-						artwork,
-					})
-				} else {
-					document.title = "NTS 1"
-					navigator.mediaSession.metadata = null
-				}
-			}
-			if (playing === 2) {
-				if (live.data) {
-					const title = `NTS 2 - ${live.data?.channel2.now.name}`
-					document.title = title
-					navigator.mediaSession.metadata = new MediaMetadata({
-						title,
-						artwork,
-					})
-				} else {
-					document.title = "NTS 2"
-					navigator.mediaSession.metadata = null
-				}
-			}
-			if (playing === "show") {
-				if (show) {
-					const title = `NTS - ${show.name}`
-					document.title = title
-					navigator.mediaSession.metadata = new MediaMetadata({
-						title,
-						artwork,
-					})
-				} else {
-					document.title = "NTS"
-					navigator.mediaSession.metadata = null
-				}
-			}
+			document.title = title === station ? station : `${station} - ${title}`
+			navigator.mediaSession.metadata = new MediaMetadata({
+				title,
+				artist: subtitle,
+				artwork: image ? [{ src: image, sizes: "400x400" }] : [],
+			})
 		},
-		[playing, show, live],
+		[station, title, subtitle, image],
 	)
 }

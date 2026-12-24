@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import type { ShowInfo } from "~/app/show"
-import type { SeekRequest } from "./lib/seek"
+import { PendingSeek, type SeekRequest } from "./lib/seek"
 
 import css from "./mixcloud.module.css"
 
@@ -58,6 +58,8 @@ export function Soundcloud(props: Props) {
 	const level = useRef(volume)
 	level.current = volume
 
+	const pending = useRef(new PendingSeek())
+
 	useEffect(
 		function () {
 			if (!ref.current || !show) {
@@ -73,21 +75,33 @@ export function Soundcloud(props: Props) {
 
 			// @ts-expect-error
 			const w = SC.Widget(ref.current)
-			w.bind(Events.PLAY, onPlay)
+			w.bind(Events.PLAY, function () {
+				const to = pending.current.start()
+				if (to !== null) {
+					w.seekTo(to * 1000)
+				}
+				onPlay()
+			})
 			w.bind(Events.PAUSE, onStop)
 			w.bind(Events.FINISH, onEnd)
 			w.bind(Events.PLAY_PROGRESS, function (evt: { currentPosition: number }) {
 				const position = evt.currentPosition / 1000
-				const rounded = Math.round(position)
-
-				onProgress(rounded)
+				const early = pending.current.waiting
+				if (!pending.current.trust(position)) {
+					return
+				}
+				if (early) {
+					w.setVolume(level.current * 100)
+				}
+				onProgress(Math.round(position))
 			})
 			w.bind(Events.READY, function () {
 				w.getDuration(function (duration: number) {
 					onLoad(duration / 1000)
 				})
 
-				w.setVolume(level.current * 100)
+				// Silent until it has jumped, or the opening seconds are heard first.
+				w.setVolume(pending.current.waiting ? 0 : level.current * 100)
 
 				// Only if the app actually asked for playback. This used to play
 				// unconditionally, so opening a show to read its details started it.
@@ -123,8 +137,11 @@ export function Soundcloud(props: Props) {
 	// had just been made.
 	useEffect(
 		function () {
+			if (!seek || pending.current.hold(seek.to)) {
+				return
+			}
 			const w = widget.current
-			if (!w || !seek) {
+			if (!w) {
 				return
 			}
 

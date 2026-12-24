@@ -12,6 +12,7 @@ const KEYS: [string[], string][] = [
 	[["1", "2"], "Play or stop a live channel"],
 	[["+", "-"], "Volume up or down (the up and down arrows work too)"],
 	[["M"], "Mute"],
+	[["S"], "Save this moment: the show and the time, kept in Library"],
 	[["F"], "Full screen"],
 	[["N"], "Mini player"],
 	[["Esc"], "Go back"],
@@ -23,6 +24,9 @@ const TIPS = [
 	"Click the artwork in the bar for full screen, stream details and the tracklist.",
 	"Click any show in the schedule to open it. Repeats marked (R) can be played now.",
 	"Paste an nts.live show link into Search to open it.",
+	"Follow a show from its All episodes page to be told when it comes on air.",
+	"The heart on an episode saves it. The list beside it lines it up to play next.",
+	"The next and previous keys on a keyboard skip 30 seconds in a recording.",
 	"Closing the window keeps the radio playing. Open the app again to bring it back.",
 ]
 

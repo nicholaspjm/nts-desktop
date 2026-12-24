@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { ShowInfo } from "~/app/show"
-import type { SeekRequest } from "./lib/seek"
+import { PendingSeek, type SeekRequest } from "./lib/seek"
+import { reportProblem } from "./lib/usage"
 
 import css from "./mixcloud.module.css"
 
@@ -38,6 +39,10 @@ export function Mixcloud(props: Props) {
 	const ref = useRef<HTMLIFrameElement | null>(null)
 	const [widget, setWidget] = useState<Mixcloud.PlayerWidget | null>(null)
 
+	const pending = useRef(new PendingSeek())
+	const level = useRef(volume)
+	level.current = volume
+
 	useEffect(
 		function () {
 			if (!ref.current || !show) {
@@ -72,7 +77,24 @@ export function Mixcloud(props: Props) {
 				if (!known) {
 					measure()
 				}
+				const early = pending.current.waiting
+				if (!pending.current.trust(pos)) {
+					return
+				}
+				if (early) {
+					w.setVolume(level.current)
+				}
 				onProgress(pos)
+			}
+
+			function start() {
+				const to = pending.current.start()
+				if (to !== null) {
+					// Silent until it has jumped, or the opening seconds are heard first.
+					w.setVolume(0)
+					w.seek(to)
+				}
+				onPlay()
 			}
 
 			w.ready
@@ -83,7 +105,7 @@ export function Mixcloud(props: Props) {
 					if (cancelled) {
 						return
 					}
-					w.events.play.on(onPlay)
+					w.events.play.on(start)
 					w.events.pause.on(onStop)
 					w.events.ended.on(onEnd)
 					w.events.progress.on(progress)
@@ -91,7 +113,10 @@ export function Mixcloud(props: Props) {
 					measure()
 					setWidget(w)
 				})
-				.catch((err) => console.error(err))
+				.catch(function (err) {
+					console.error(err)
+					reportProblem("recording", err)
+				})
 
 			// There was no cleanup here at all, so every run of this effect added
 			// four more listeners to the same iframe and removed none. Switching
@@ -102,7 +127,7 @@ export function Mixcloud(props: Props) {
 					return
 				}
 				try {
-					w.events.play.off(onPlay)
+					w.events.play.off(start)
 					w.events.pause.off(onStop)
 					w.events.ended.off(onEnd)
 					w.events.progress.off(progress)
@@ -118,7 +143,7 @@ export function Mixcloud(props: Props) {
 	// playback position meant the widget's own progress was fed back to it.
 	useEffect(
 		function () {
-			if (!widget || !seek) {
+			if (!seek || pending.current.hold(seek.to) || !widget) {
 				return
 			}
 

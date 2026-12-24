@@ -2,30 +2,11 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
 
+import { type Preferences, defaults } from "~/lib/preferences"
 import { writeJson } from "./atomic"
 import * as diagnostics from "./diagnostics"
 
-export type Preferences = {
-	volume: number
-	// Chosen audio output. Empty means the system default.
-	outputDevice: string
-	// Show aliases the user follows, notified when they start.
-	following: string[]
-	// Preferred mixtape delivery: the direct MP3, or AAC over HLS.
-	mixtapeFormat: "mp3" | "aac"
-	// How live channels are fetched. "hls" buffers tens of seconds and rides out
-	// network trouble; "direct" is the raw stream, roughly two seconds behind
-	// live but with almost no cushion.
-	liveDelivery: "hls" | "direct"
-}
-
-const defaults: Preferences = {
-	volume: 0.8,
-	outputDevice: "",
-	following: [],
-	mixtapeFormat: "mp3",
-	liveDelivery: "hls",
-}
+export type { Preferences }
 
 const filename = path.join(app.getPath("userData"), "preferences.json")
 

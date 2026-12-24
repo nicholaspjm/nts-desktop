@@ -1,9 +1,18 @@
 import classnames from "classnames"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react"
 
 import "./global.css"
 
+import { placeIn } from "~/lib/library"
 import { hlsStreams, streams } from "~/lib/stream"
+import type { Tag } from "~/lib/tags"
 
 import { electron } from "./electron"
 import {
@@ -13,58 +22,66 @@ import {
 	useCastDevices,
 	useCastState,
 } from "./lib/cast"
-import {
-	useHistory,
-	useMediaKeys,
-	useSleepTimer,
-	useUpdateCheck,
-} from "./lib/controls"
+import { useHistory, useMediaKeys, useSleepTimer, useUpdate } from "./lib/controls"
+import { showAlias } from "./lib/episodes"
 import { type ExploreFilters, useExplore, useTaxonomy } from "./lib/explore"
+import { useFollowAlerts } from "./lib/follow"
+import { useLibrary } from "./lib/library"
 import { useLiveInfo } from "./lib/live"
 import { useMixtapes } from "./lib/mixtapes"
+import { momentFrom, startOf } from "./lib/moments"
 import { describe } from "./lib/now-playing"
 import { useAudioOutput, useAudioOutputs, useReconcileOutput } from "./lib/outputs"
+import { type LibraryTab, type Page, backLabel, usePages } from "./lib/pages"
+import { useRememberPlace } from "./lib/places"
 import { type PlayerStatus, sameRecording, usePlayback } from "./lib/playback"
-import { usePreferences } from "./lib/preferences"
+import { type Preferences, usePreferences } from "./lib/preferences"
+import { useQueue } from "./lib/queue"
 import { type SortOrder, useSearch } from "./lib/search"
+import { isEpisode, showURL, useShows } from "./lib/shows"
 import {
 	useOutputSampleRate,
 	useStreamHealth,
 	useStreamInfo,
 } from "./lib/stream-info"
+import {
+	reportProblem,
+	track,
+	useListeningUsage,
+	useViewUsage,
+	used,
+} from "./lib/usage"
 import { useEvent } from "./lib/use-event"
 import { useKeydown } from "./lib/use-keydown"
 import { useOffline } from "./lib/use-offline"
+import { useShown } from "./lib/use-shown"
 
 import { useMetadata } from "./metadata"
 
 import type { ShowInfo as ArchiveShow } from "../app/show"
 import { Help } from "./help"
 import { Mixcloud } from "./mixcloud"
-import { Notifications } from "./notifications"
+import { Notifications, notify } from "./notifications"
 import { Offline } from "./offline"
 import { Player } from "./player"
 import { NowPlayingBar } from "./shell/bar"
 import { FullScreen } from "./shell/full-screen"
 import { MiniPlayer } from "./shell/mini-player"
 import { Nav } from "./shell/nav"
-import {
-	type MenuAction,
-	type View,
-	type WindowAction,
-	sameSource,
-} from "./shell/shared"
+import { type MenuAction, type WindowAction, sameSource } from "./shell/shared"
 import { TitleBar } from "./shell/title-bar"
+import { UsageNote } from "./shell/usage-note"
 import { Soundcloud } from "./soundcloud"
 import { Splash } from "./splash"
 import { ArchiveView } from "./views/episode"
-import { ExploreView } from "./views/explore"
-import { HistoryView } from "./views/history"
+import { type ExploreTab, ExploreView } from "./views/explore"
+import { CarryOn, LibraryView, NewEpisodes } from "./views/library"
 import { LiveView } from "./views/live"
 import { MixtapeDetail, MixtapesView } from "./views/mixtapes"
 import { ScheduleView } from "./views/schedule"
 import { SearchView } from "./views/search"
 import { SettingsView } from "./views/settings"
+import { ShowPageView } from "./views/show"
 
 import css from "./shell.module.css"
 
@@ -89,18 +106,6 @@ function directFallback(
 // NTS hosts its recordings with other people, and each has its own player.
 const EMBEDS = { mixcloud: Mixcloud, soundcloud: Soundcloud }
 
-// What the archive's back link says, by where the show was opened from.
-const BACK_LABELS: Record<View, string> = {
-	live: "Live",
-	explore: "Explore",
-	mixtapes: "Mixtapes",
-	schedule: "Schedule",
-	search: "Search",
-	history: "History",
-	archive: "Search",
-	settings: "Settings",
-}
-
 export function App() {
 	return (
 		<>
@@ -111,15 +116,33 @@ export function App() {
 }
 
 export function NTS() {
-	const [view, setView] = useState<View>("live")
+	const pages = usePages()
+	const { page, open, jump, back } = pages
+	const { view } = page
 
-	const [show, setShow] = useState<ArchiveShow | null>(null)
-	// The URL of a show that has been asked for but has not arrived. Held so the
-	// archive view can say it is working rather than sitting on the previous
-	// show's details, which read as the click having done nothing.
-	const [opening, setOpening] = useState<string | null>(null)
+	const [libraryTab, setLibraryTab] = useState<LibraryTab>("favourites")
+
+	// The last episode opened, so the sidebar has a way back to it.
+	const [lastEpisode, setLastEpisode] = useState<string | null>(null)
+
+	// Opening a show only changes what is on screen. Nothing about playback is
+	// touched: whatever was playing keeps playing until something is actually
+	// asked to start, which is what lets you read one show while hearing another.
+	const { show, failed, lookUp } = useShows(page, function (url) {
+		if (!isEpisode(url)) {
+			open({ view: "show", alias: showAlias(url) })
+			return
+		}
+		setLastEpisode(url)
+		open({ view: "episode", url })
+	})
+
+	const { library, updateLibrary } = useLibrary()
+	const latestLibrary = useRef(library)
+	latestLibrary.current = library
+
 	const playback = usePlayback()
-	const { active, recording, playing, play, playRecording, stop, toggle } = playback
+	const { active, recording, playing, play, stop, toggle, seek } = playback
 	const { toggleChannel } = playback
 
 	const [isShowingHelp, setIsShowingHelp] = useState(false)
@@ -143,10 +166,68 @@ export function NTS() {
 	const mix = useMixtapes()
 
 	const channel = active?.kind === "channel" ? active.id : null
-	useMetadata(
-		playback.recordingWanted ? "show" : channel,
-		recording?.show ?? null,
-		live,
+	const recorded = recording?.show ?? null
+	const audible = recording?.audible ?? false
+
+	// Carries on from where a recording was left, unless told where to start.
+	const { playRecording } = playback
+	const playShow = useCallback(
+		function (show: ArchiveShow, from?: number) {
+			const place = placeIn(latestLibrary.current, show.url)
+			const loaded = sameRecording(show, recorded)
+			if (from === undefined && !loaded && place > 0) {
+				used("resume")
+			}
+			playRecording(show, from ?? (loaded ? undefined : place || undefined))
+		},
+		[playRecording, recorded],
+	)
+
+	const queue = useQueue(
+		{ active, recorded, run: recording?.run ?? 0, playing },
+		lookUp,
+		playShow,
+	)
+	useRememberPlace(recording)
+
+	// Steady, because the embedded players are rebuilt when a handler changes.
+	const { onEnd } = playback
+	const { ending } = queue
+	const endRecording = useCallback(
+		function () {
+			ending()
+			onEnd()
+		},
+		[ending, onEnd],
+	)
+
+	const openEpisode = useCallback(function (url: string) {
+		electron.send("open-url", url)
+	}, [])
+	const openShowPage = useCallback(
+		function (alias: string) {
+			used("show-page")
+			open({ view: "show", alias })
+		},
+		[open],
+	)
+	const openExternal = useCallback(function (url: string) {
+		electron.send("open-external", url)
+	}, [])
+
+	/** Plays an episode that is only known by its address so far. */
+	const playFrom = useCallback(
+		async function (url: string, from: number) {
+			const found = await lookUp(url).catch(() => null)
+			if (!found) {
+				notify({ message: "That show could not be loaded", type: "error" })
+			} else if (!found.source) {
+				notify({ message: "NTS has not added a recording of this show yet" })
+			} else {
+				playShow(found, from)
+			}
+		},
+		[lookUp, playShow],
 	)
 
 	const mixtape = useMemo(
@@ -186,6 +267,7 @@ export function NTS() {
 
 	const setVolume = useCallback(
 		function (volume: number) {
+			used("volume")
 			updatePreferences((prefs) => ({ ...prefs, volume }))
 		},
 		[updatePreferences],
@@ -193,6 +275,7 @@ export function NTS() {
 
 	const nudgeVolume = useCallback(
 		function (delta: number) {
+			used("volume")
 			updatePreferences((prefs) => ({
 				...prefs,
 				volume: clamp(0, 1, prefs.volume + delta),
@@ -201,12 +284,28 @@ export function NTS() {
 		[updatePreferences],
 	)
 
-	useMediaKeys(playing, toggle, stop)
+	useMediaKeys(
+		playing,
+		toggle,
+		stop,
+		playback.onRecording && recording
+			? { position: recording.position, duration: recording.duration, seek }
+			: null,
+	)
 
-	const sleep = useSleepTimer(playing, stop, setFade)
+	// The gap between two queued recordings counts as playing, or the timer would
+	// be dropped at the end of the first and the rest would run all night.
+	const sleep = useSleepTimer(
+		playing || queue.moving,
+		function () {
+			queue.cancel()
+			stop()
+		},
+		setFade,
+	)
 
 	const history = useHistory(historyKey)
-	const update = useUpdateCheck()
+	const update = useUpdate()
 
 	// Record what is playing, once it is actually playing.
 	useEffect(
@@ -239,9 +338,6 @@ export function NTS() {
 		},
 		[active, mixtape, live.data],
 	)
-
-	const recorded = recording?.show ?? null
-	const audible = recording?.audible ?? false
 
 	// A recording counts once it can be heard. It used to be written down when its
 	// page was opened, which filled the list with shows nobody had played.
@@ -286,60 +382,6 @@ export function NTS() {
 	useKeydown("ArrowUp", () => nudgeVolume(0.1), [nudgeVolume])
 	useKeydown("ArrowDown", () => nudgeVolume(-0.1), [nudgeVolume])
 
-	// Remembered when a show is opened, so the archive can send you back where
-	// you came from rather than stranding you on a view with no exit.
-	const [cameFrom, setCameFrom] = useState<View>("search")
-
-	// Read through a ref because useEvent registers its handler once, so a
-	// handler closing over `view` would see it as it was on the first render,
-	// which is always "live". That is why the way back said Live wherever you
-	// had actually come from.
-	const viewRef = useRef(view)
-	viewRef.current = view
-
-	// Same reason as viewRef: the open-show handler is registered once and would
-	// otherwise read whatever `opening` was on first render, which is always null.
-	const openingRef = useRef(opening)
-	openingRef.current = opening
-
-	// Opening a show only changes what is on screen. Nothing about playback is
-	// touched: whatever was playing keeps playing until something is actually
-	// asked to start, which is what lets you read one show while hearing another.
-	// Sent the moment the click is heard, before anything is fetched. Switching
-	// the view here rather than on arrival is what makes the click register: the
-	// tile the user came from is no longer on screen, so there is nothing to
-	// click a second time by mistake while the show loads.
-	useEvent("opening-show", function (url: string) {
-		const from = viewRef.current
-		setCameFrom((prev) => (from === "archive" ? prev : from))
-		setOpening(url)
-		setView("archive")
-	})
-
-	// Opening a show only changes what is on screen. Nothing about playback is
-	// touched: whatever was playing keeps playing until something is actually
-	// asked to start, which is what lets you read one show while hearing another.
-	useEvent("open-show", async function (next: ArchiveShow) {
-		const from = viewRef.current
-		setCameFrom((prev) => (from === "archive" ? prev : from))
-		// Whether the user is still waiting for this. Backing out of the loading
-		// screen clears it, and someone who has walked away should not be dragged
-		// back to a show they gave up on a moment later. The details are still
-		// kept, so the Archive tab has them if they want to look.
-		const wanted = openingRef.current !== null
-		setOpening(null)
-		setShow(next)
-		if (wanted) {
-			setView("archive")
-		}
-	})
-
-	// The main process only reports a failure for the show still being waited on,
-	// so this cannot clear a load that has since been superseded.
-	useEvent("open-show-failed", function () {
-		setOpening(null)
-	})
-
 	// Opens the episode currently on air, falling back to the show's own page if
 	// the API has not given this broadcast an episode alias yet.
 	const openOnNTS = useCallback(
@@ -357,10 +399,6 @@ export function NTS() {
 		[live.data],
 	)
 
-	const openArchive = useCallback(function (url: string) {
-		electron.send("open-url", url)
-	}, [])
-
 	const handleMenu = useCallback(function (action: MenuAction) {
 		electron.send(action)
 	}, [])
@@ -377,11 +415,24 @@ export function NTS() {
 	}, [])
 
 	const toggleMini = useCallback(function () {
+		used("mini-player")
 		electron.send("window", "mini")
 	}, [])
 
-	useKeydown("m", () => setMuted((x) => !x))
-	useKeydown("f", () => setIsFullScreen((x) => !x))
+	const toggleMute = useCallback(function () {
+		used("mute")
+		setMuted((x) => !x)
+	}, [])
+	const openFullScreen = useCallback(function () {
+		used("full-screen")
+		setIsFullScreen(true)
+	}, [])
+
+	useKeydown("m", toggleMute, [toggleMute])
+	useKeydown("f", () => (isFullScreen ? setIsFullScreen(false) : openFullScreen()), [
+		isFullScreen,
+		openFullScreen,
+	])
 	useKeydown("n", toggleMini, [toggleMini])
 
 	// One way back out of every mode, in the order they sit on top of each
@@ -411,10 +462,26 @@ export function NTS() {
 
 	const search = useSearch(query)
 
+	const [exploreTab, setExploreTab] = useState<ExploreTab>("browse")
 	const [exploreFilters, setExploreFilters] = useState<ExploreFilters>({
 		mood: null,
 		genres: [],
 	})
+
+	const openTag = useCallback(
+		function (kind: "genre" | "mood", tag: Tag) {
+			used("tag")
+			setExploreFilters(
+				kind === "mood"
+					? { mood: tag.id, genres: [] }
+					: { mood: null, genres: [tag.id] },
+			)
+			setExploreTab("browse")
+			setIsFullScreen(false)
+			open({ view: "explore" })
+		},
+		[open],
+	)
 
 	// Latched rather than tracking the current view: nothing is requested until
 	// Explore is opened for the first time, and leaving and coming back does not
@@ -546,6 +613,7 @@ export function NTS() {
 
 	const setOutputDevice = useCallback(
 		function (outputDevice: string) {
+			used("output-device")
 			updatePreferences((prefs) => ({ ...prefs, outputDevice }))
 		},
 		[updatePreferences],
@@ -582,10 +650,10 @@ export function NTS() {
 			if (viewingPlaying) {
 				stop()
 			} else if (show) {
-				playRecording(show)
+				playShow(show)
 			}
 		},
-		[show, viewingPlaying, stop, playRecording],
+		[show, viewingPlaying, stop, playShow],
 	)
 
 	// What to call a recording's state. A recording is not live whatever the
@@ -594,7 +662,7 @@ export function NTS() {
 	// ordinary live vocabulary applies.
 	const loadedShow = playback.onRecording ? recorded : null
 	const recordingStatus = loadedShow
-		? playback.recordingWanted
+		? playback.recordingWanted || queue.moving
 			? audible
 				? "Playing"
 				: "Loading"
@@ -609,6 +677,46 @@ export function NTS() {
 		() => describe(active, loadedShow, mixtape, live.data),
 		[active, live.data, mixtape, loadedShow],
 	)
+
+	useMetadata(
+		playback.recordingWanted
+			? "NTS"
+			: channel
+				? `NTS ${channel}`
+				: active
+					? "NTS"
+					: null,
+		now,
+	)
+
+	const saveMoment = useCallback(
+		function () {
+			const moment = momentFrom({
+				now,
+				active,
+				recording: loadedShow,
+				position,
+				live: live.data,
+				delivery: preferences.liveDelivery,
+			})
+			if (!moment) {
+				return
+			}
+			updateLibrary((lib) => ({ ...lib, moments: [moment, ...lib.moments] }))
+			used("moment-save")
+			notify({ message: "Saved to Moments, in Library" })
+		},
+		[
+			now,
+			active,
+			loadedShow,
+			position,
+			live.data,
+			preferences.liveDelivery,
+			updateLibrary,
+		],
+	)
+	useKeydown("s", saveMoment, [saveMoment])
 
 	// Held in a ref so a show change does not restart the cast. Re-issuing LOAD
 	// is the only way to update what the device displays, and it interrupts the
@@ -643,6 +751,7 @@ export function NTS() {
 					// Falling back to local playback beats sitting in silence while
 					// every indicator insists a device has it.
 					console.warn("could not cast:", result.reason)
+					reportProblem("cast", result.reason)
 					setCastTarget(null)
 				}
 			})
@@ -652,6 +761,110 @@ export function NTS() {
 			}
 		},
 		[castTarget, src],
+	)
+
+	const shown = useShown()
+	useFollowAlerts(live.data, library.shows, preferences.followAlerts, channel, shown)
+	useEvent("play-channel", function (id: 1 | 2) {
+		used("follow-alert")
+		play({ kind: "channel", id })
+	})
+
+	// The channel to come back to, and coming back to it.
+	useEffect(
+		function () {
+			if (channel) {
+				updatePreferences((prefs) =>
+					prefs.lastChannel === channel ? prefs : { ...prefs, lastChannel: channel },
+				)
+			}
+		},
+		[channel, updatePreferences],
+	)
+	const atOpening = useRef(preferences)
+	useEffect(
+		function () {
+			if (atOpening.current.playOnOpen) {
+				play({ kind: "channel", id: atOpening.current.lastChannel })
+			}
+		},
+		[play],
+	)
+
+	const [openAtLogin, setOpenAtLogin] = useState({ available: false, on: false })
+	const [usageAvailable, setUsageAvailable] = useState(false)
+	useEffect(function () {
+		electron.invoke("open-at-login").then(
+			(x) => x && setOpenAtLogin(x),
+			() => {},
+		)
+		electron.invoke("usage-available").then(
+			(x) => setUsageAvailable(x === true),
+			() => {},
+		)
+	}, [])
+
+	const setPreference = useCallback(
+		function (change: Partial<Preferences>) {
+			updatePreferences((prefs) => ({ ...prefs, ...change }))
+			for (const [name, value] of Object.entries(change)) {
+				track({
+					kind: "setting",
+					name,
+					value: value === true ? "on" : value === false ? "off" : String(value),
+				})
+			}
+		},
+		[updatePreferences],
+	)
+
+	// Nothing is counted until this has been put in front of someone.
+	const asking = usageAvailable && preferences.usage === "ask"
+	useEffect(
+		function () {
+			if (asking && shown && !preferences.noticeSeen) {
+				updatePreferences((prefs) => ({ ...prefs, noticeSeen: true }))
+			}
+		},
+		[asking, shown, preferences.noticeSeen, updatePreferences],
+	)
+
+	useViewUsage(
+		isShowingHelp ? "help" : mini ? "mini-player" : viewName(page, exploreTab),
+	)
+	useListeningUsage({
+		what:
+			channel !== null
+				? `live-${channel}`
+				: active
+					? "mixtape"
+					: playback.recordingWanted
+						? "recording"
+						: null,
+		status: displayStatus,
+		casting,
+		offline: isOffline,
+		position,
+	})
+
+	// Each page starts at the top, and going back returns to where it was left.
+	const content = useRef<HTMLElement | null>(null)
+	const pageKey = JSON.stringify(page)
+	const depth = useRef<Record<string, number>>({})
+	useLayoutEffect(
+		function () {
+			const el = content.current
+			if (!el) {
+				return
+			}
+			el.scrollTop = depth.current[pageKey] ?? 0
+			const note = () => {
+				depth.current[pageKey] = el.scrollTop
+			}
+			el.addEventListener("scroll", note, { passive: true })
+			return () => el.removeEventListener("scroll", note)
+		},
+		[pageKey],
 	)
 
 	const Embed = recorded?.source ? EMBEDS[recorded.source.source] : null
@@ -681,34 +894,80 @@ export function NTS() {
 					castError={castState.error}
 					onOpenCast={handleOpenCast}
 					onCloseCast={idleCast}
-					onCast={setCastTarget}
+					onCast={function (device) {
+						used("cast")
+						setCastTarget(device)
+					}}
 					onStopCast={handleStopCast}
 					onRescanCast={rescanCast}
 				/>
 				<Nav
 					view={view}
-					onView={setView}
-					hasArchive={Boolean(show) || opening !== null}
+					onView={function (next) {
+						if (next === "episode") {
+							jump({ view: "episode", url: lastEpisode ?? "" })
+						} else if (next === "library") {
+							jump({ view: "library", tab: libraryTab })
+						} else {
+							jump({ view: next })
+						}
+					}}
+					hasArchive={lastEpisode !== null}
 					onHelp={() => setIsShowingHelp(true)}
 				/>
-				<main className={css.content}>
+				<main className={css.content} ref={content}>
 					<Offline hide={!isOffline} />
-					{view === "live" ? (
-						<LiveView
-							live={live.data}
-							source={active}
-							onPlay={play}
-							onStop={stop}
-							onOpenNTS={openOnNTS}
+					{asking ? (
+						<UsageNote
+							onAnswer={(yes) =>
+								updatePreferences((prefs) => ({
+									...prefs,
+									noticeSeen: true,
+									usage: yes ? "yes" : "no",
+								}))
+							}
+							onExternal={openExternal}
 						/>
+					) : null}
+					{/* An episode and a show have their own. The rest only need one when
+					    they were reached from another page, as a clicked tag does. */}
+					{pages.previous && view !== "episode" && view !== "show" ? (
+						<button type="button" className={css.backLink} onClick={back}>
+							← {backLabel(pages.previous)}
+						</button>
+					) : null}
+					{view === "live" ? (
+						<>
+							<CarryOn onResume={playFrom} />
+							<NewEpisodes onOpen={openEpisode} />
+							<LiveView
+								live={live.data}
+								source={active}
+								onPlay={play}
+								onStop={stop}
+								onOpenNTS={openOnNTS}
+								onShow={openShowPage}
+								onTag={openTag}
+							/>
+						</>
 					) : null}
 					{view === "explore" ? (
 						<ExploreView
 							taxonomy={taxonomy}
 							filters={exploreFilters}
-							onFilters={setExploreFilters}
+							onFilters={function (filters) {
+								used("filter")
+								setExploreFilters(filters)
+							}}
 							state={explore}
-							onOpen={(url) => electron.send("open-url", url)}
+							tab={exploreTab}
+							onTab={function (tab) {
+								if (tab !== "browse") {
+									used("collection")
+								}
+								setExploreTab(tab)
+							}}
+							onOpen={openEpisode}
 						/>
 					) : null}
 					{view === "mixtapes" ? (
@@ -739,7 +998,7 @@ export function NTS() {
 						)
 					) : null}
 					{view === "schedule" ? (
-						<ScheduleView live={live.data} onOpen={openArchive} />
+						<ScheduleView live={live.data} onOpen={openEpisode} />
 					) : null}
 					{view === "settings" ? (
 						<SettingsView
@@ -753,15 +1012,52 @@ export function NTS() {
 							onMixtapeFormat={setMixtapeFormat}
 							update={update}
 							onAction={handleMenu}
+							onExternal={openExternal}
+							preferences={preferences}
+							onPreference={setPreference}
+							openAtLogin={openAtLogin}
+							onOpenAtLogin={function (on) {
+								setOpenAtLogin((x) => ({ ...x, on }))
+								electron.send("open-at-login", on)
+								if (on) {
+									used("open-at-login")
+								}
+							}}
+							usageAvailable={usageAvailable}
 						/>
 					) : null}
-					{view === "history" ? (
-						<HistoryView
-							entries={history}
-							onOpen={openArchive}
-							onClear={() => {
+					{page.view === "library" ? (
+						<LibraryView
+							tab={page.tab}
+							onTab={function (tab) {
+								setLibraryTab(tab)
+								jump({ view: "library", tab })
+							}}
+							onOpen={openEpisode}
+							onShow={openShowPage}
+							onPlayQueue={function () {
+								used("queue-play")
+								void queue.playNext()
+							}}
+							onMoment={function (moment) {
+								used("moment-open")
+								void playFrom(moment.url, startOf(moment))
+							}}
+							history={history}
+							onClearHistory={function () {
+								used("history-clear")
 								electron.send("history-clear")
 							}}
+						/>
+					) : null}
+					{page.view === "show" ? (
+						<ShowPageView
+							key={page.alias}
+							alias={page.alias}
+							backLabel={backLabel(pages.previous)}
+							onBack={back}
+							onOpen={openEpisode}
+							onExternal={openExternal}
 						/>
 					) : null}
 					{view === "search" ? (
@@ -771,25 +1067,29 @@ export function NTS() {
 							state={search}
 							order={sortOrder}
 							onOrder={setSortOrder}
-							onOpen={openArchive}
+							onOpen={openEpisode}
 						/>
 					) : null}
-					{view === "archive" ? (
+					{page.view === "episode" ? (
 						<ArchiveView
+							key={page.url}
 							show={show}
-							loading={opening !== null}
-							backLabel={BACK_LABELS[cameFrom]}
-							onBack={() => {
-								setOpening(null)
-								setView(cameFrom)
-							}}
+							failed={failed}
+							onRetry={() => openEpisode(page.url)}
+							backLabel={backLabel(pages.previous)}
+							onBack={back}
 							playing={viewingPlaying}
 							starting={viewingPlaying && !audible}
 							position={viewingRecording ? (recording?.position ?? 0) : 0}
 							duration={viewingRecording ? (recording?.duration ?? 0) : 0}
-							onSeek={playback.seek}
+							onSeek={seek}
 							onToggle={toggleShow}
-							onOriginal={(url) => electron.send("open-external", url)}
+							place={show && !viewingRecording ? placeIn(library, show.url) : 0}
+							onStartOver={() => show && playShow(show, 0)}
+							onOriginal={openExternal}
+							onOpen={openEpisode}
+							onShow={openShowPage}
+							onTag={openTag}
 						/>
 					) : null}
 				</main>
@@ -800,14 +1100,10 @@ export function NTS() {
 					playing={playing}
 					position={position}
 					duration={duration}
-					onSeek={playback.seek}
+					onSeek={seek}
 					onOpenPlaying={
 						loadedShow
-							? function () {
-									setShow(loadedShow)
-									setCameFrom(viewRef.current)
-									setView("archive")
-								}
+							? () => open({ view: "episode", url: showURL(loadedShow.url) })
 							: undefined
 					}
 					statusLabel={recordingStatus}
@@ -822,9 +1118,18 @@ export function NTS() {
 						setMuted(false)
 						setVolume(v)
 					}}
-					onMute={() => setMuted((m) => !m)}
+					onMute={toggleMute}
 					sleep={sleep}
-					onExpand={() => setIsFullScreen(true)}
+					onExpand={openFullScreen}
+					onMoment={active || loadedShow ? saveMoment : null}
+					onNext={
+						library.queue.length > 0
+							? function () {
+									used("queue-play")
+									void queue.playNext()
+								}
+							: null
+					}
 				/>
 			</div>
 
@@ -834,7 +1139,7 @@ export function NTS() {
 					statusLabel={recordingStatus}
 					position={position}
 					duration={duration}
-					onSeek={playback.seek}
+					onSeek={seek}
 					probe={streamInfo.probe}
 					probeLoading={streamInfo.loading}
 					health={health}
@@ -844,7 +1149,7 @@ export function NTS() {
 					outputSampleRate={outputSampleRate}
 					casting={armed}
 					archive={playback.recordingWanted ? recorded : null}
-					onOpenUrl={(url) => electron.send("open-external", url)}
+					onOpenUrl={openExternal}
 					status={displayStatus}
 					playing={playing}
 					volume={muted ? 0 : preferences.volume}
@@ -853,9 +1158,11 @@ export function NTS() {
 						setMuted(false)
 						setVolume(v)
 					}}
-					onShowPage={(alias) =>
-						electron.send("open-external", `https://www.nts.live/shows/${alias}`)
-					}
+					onShowPage={function (alias) {
+						setIsFullScreen(false)
+						openShowPage(alias)
+					}}
+					onTag={openTag}
 					onClose={() => setIsFullScreen(false)}
 				/>
 			) : null}
@@ -892,7 +1199,7 @@ export function NTS() {
 					playing={playback.recordingWanted}
 					onPlay={playback.onPlay}
 					onStop={playback.onPause}
-					onEnd={playback.onEnd}
+					onEnd={endRecording}
 					onLoad={playback.onLength}
 					onProgress={playback.onProgress}
 					seek={recording.seek}
@@ -903,6 +1210,20 @@ export function NTS() {
 			<Help hide={!isShowingHelp} onHide={() => setIsShowingHelp(false)} />
 		</>
 	)
+}
+
+/** A page by the name it is counted under. See docs/usage-data.md. */
+function viewName(page: Page, tab: ExploreTab): string {
+	switch (page.view) {
+		case "live":
+			return "home"
+		case "library":
+			return page.tab
+		case "explore":
+			return tab === "browse" ? "explore" : "collections"
+		default:
+			return page.view
+	}
 }
 
 function clamp(min: number, max: number, number: number): number {

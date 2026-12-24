@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useEvent } from "./use-event"
 
 import { artwork } from "~/lib/media"
+import { type Tag, tags } from "~/lib/tags"
 import { decodeEntities } from "~/lib/text"
 
 export type ChannelInfo = {
@@ -19,8 +20,8 @@ export type ShowInfo = {
 	location: string
 	image: string
 	description: string
-	genres: string[]
-	moods: string[]
+	genres: Tag[]
+	moods: Tag[]
 	showAlias: string
 	episodeAlias: string
 	// The episode on nts.live, or empty if the slot does not name one.
@@ -108,7 +109,7 @@ function result(info: ChannelInfo): ChannelInfo {
 	}
 }
 
-type Tag = { value?: string }
+type RawTag = { id?: string; value?: string }
 
 // Only `now` and `next` carry embedded details. The later slots (next2 … next17)
 // are real schedule entries but arrive with just a title, a start and an end,
@@ -125,20 +126,13 @@ type ShowData = {
 			location_long?: string
 			show_alias?: string
 			episode_alias?: string
-			genres?: Tag[]
-			moods?: Tag[]
+			genres?: RawTag[]
+			moods?: RawTag[]
 			media?: {
 				background_large?: string
 			}
 		}
 	}
-}
-
-function tags(list: Tag[] | undefined): string[] {
-	if (!list) {
-		return []
-	}
-	return list.map((t) => t.value).filter((v): v is string => Boolean(v))
 }
 
 function simplify(data: ShowData): ShowInfo {

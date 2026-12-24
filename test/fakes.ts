@@ -20,6 +20,8 @@ const TICK = 250
 export const world = {
 	// Whether the network can be reached.
 	up: true,
+	// Every address fetched.
+	asked: [] as string[],
 	sent: [] as { name: string; args: any[] }[],
 	listeners: new Map<string, Set<Handler>>(),
 	replies: {} as Record<string, (...args: any[]) => any>,
@@ -366,17 +368,86 @@ const MIXTAPES = ["Poolside", "Slow Focus"].map((title, i) => ({
 	audio_stream_endpoint_hls_aac: `https://streams.radiomast.io/mix${i}/hls.m3u8`,
 }))
 
+/** An episode the way the show and collection endpoints describe one. */
+export const episodeData = (show: string, n: number) => ({
+	name: `${show} ${n}`,
+	show_alias: show.toLowerCase().replaceAll(" ", "-"),
+	episode_alias: `ep-${n}`,
+	broadcast: new Date(LIVE_START - n * 7 * 86_400_000).toISOString(),
+	location_long: "Berlin",
+	media: {
+		background_large: `https://media2.ntslive.co.uk/resize/1600x1600/${n}.jpeg`,
+	},
+	genres: [{ id: "genres-jazz", value: "Jazz" }],
+	moods: [],
+})
+
+/** And the way search, explore and "similar" do. */
+export const resultData = (title: string) => ({
+	title,
+	article: {
+		path: `/shows/${title.toLowerCase().replaceAll(" ", "-")}/episodes/one`,
+	},
+	local_date: "01 Dec 2026",
+	location: "Tokyo",
+	image: {},
+	genres: [{ id: "jazz", name: "Jazz" }],
+	moods: [],
+})
+
+const SHOW_LENGTH = 30
+
+function pageOf(url: string, count: number, make: (n: number) => object) {
+	const params = new URL(url).searchParams
+	const offset = Number(params.get("offset") ?? 0)
+	// What NTS does whatever it is asked for, outside search.
+	const limit = url.includes("/search?") ? 24 : 12
+	const size = Math.min(Number(params.get("limit") ?? limit), limit)
+	const results = Array.from({ length: count }, (_, i) => make(i)).slice(
+		offset,
+		offset + size,
+	)
+	return { results, metadata: { resultset: { count, offset, limit: size } } }
+}
+
+function answer(url: string): object {
+	const show = /\/shows\/([^/?]+)/.exec(url)?.[1]
+	if (url.endsWith("/live")) {
+		return { results: [channelData(1), channelData(2)] }
+	}
+	if (url.includes("/mixtapes")) {
+		return { results: MIXTAPES }
+	}
+	if (url.includes("/similar")) {
+		return { results: [resultData("Something Similar"), { title: "Not a show" }] }
+	}
+	if (show && url.includes("/episodes?")) {
+		return pageOf(url, SHOW_LENGTH, (n) => episodeData(show, n))
+	}
+	if (show) {
+		return { name: `The ${show} Show`, description: "All about it", media: {} }
+	}
+	if (url.includes("/collections/")) {
+		const name = url.includes("nts-picks") ? "Picked" : "Added"
+		return pageOf(url, 12, (n) => episodeData(name, n))
+	}
+	if (url.includes("/search?")) {
+		const q = new URL(url).searchParams.get("q")
+		return pageOf(url, q === "nothing" ? 0 : 40, (n) => resultData(`Found ${n}`))
+	}
+	if (url.includes("/search/episodes")) {
+		return pageOf(url, 20, (n) => resultData(`Explored ${n}`))
+	}
+	return { results: [], metadata: { resultset: { count: 0 } } }
+}
+
 async function fakeFetch(input: RequestInfo | URL) {
 	const url = String(input)
+	world.asked.push(url)
 	if (!world.up) {
 		throw new TypeError("Failed to fetch")
 	}
-	const body = url.endsWith("/live")
-		? { results: [channelData(1), channelData(2)] }
-		: url.includes("/mixtapes")
-			? { results: MIXTAPES }
-			: { results: [], metadata: { resultset: { count: 0 } } }
-	return new Response(JSON.stringify(body), { status: 200 })
+	return new Response(JSON.stringify(answer(url)), { status: 200 })
 }
 
 export function recording(
@@ -505,6 +576,7 @@ export function installFakes() {
 
 export function resetWorld() {
 	world.sent = []
+	world.asked = []
 	world.hls = []
 	world.widgets = []
 	world.replies = {}

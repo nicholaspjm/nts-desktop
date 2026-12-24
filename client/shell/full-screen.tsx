@@ -7,7 +7,15 @@ import type { PlayerStatus } from "../lib/playback"
 import type { StreamHealth, StreamProbe } from "../lib/stream-info"
 import css from "../shell.module.css"
 import { SourceLinks, Tracklist, Transport } from "../views/episode"
-import { STATUS_LABEL, StatusDot, Tags, fullArtLayers, isMac, time } from "./shared"
+import {
+	type OnTag,
+	STATUS_LABEL,
+	StatusDot,
+	Tags,
+	fullArtLayers,
+	isMac,
+	time,
+} from "./shared"
 import { SleepButton } from "./sleep-button"
 import { StreamPanel } from "./stream-panel"
 
@@ -43,6 +51,7 @@ type FullProps = {
 	onToggle: () => void
 	onVolume: (volume: number) => void
 	onShowPage: (alias: string) => void
+	onTag: OnTag
 	onClose: () => void
 }
 
@@ -69,6 +78,7 @@ export function FullScreen(props: FullProps) {
 		onToggle,
 		onVolume,
 		onShowPage,
+		onTag,
 		onClose,
 	} = props
 
@@ -130,7 +140,13 @@ export function FullScreen(props: FullProps) {
 					{now.description ? (
 						<p className={css.fullDesc}>{now.description}</p>
 					) : null}
-					<Tags genres={now.genres} moods={now.moods} maxGenres={6} maxMoods={3} />
+					<Tags
+						genres={now.genres}
+						moods={now.moods}
+						maxGenres={6}
+						maxMoods={3}
+						onTag={onTag}
+					/>
 					<div className={css.fullControls}>
 						<button type="button" className={css.button} onClick={onToggle}>
 							{playing ? "Stop" : "Play"}
@@ -142,7 +158,7 @@ export function FullScreen(props: FullProps) {
 								className={css.button}
 								onClick={() => onShowPage(now.showAlias)}
 							>
-								Show page
+								All episodes
 							</button>
 						) : null}
 						<input

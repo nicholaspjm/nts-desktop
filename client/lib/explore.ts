@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
-import { artwork } from "~/lib/media"
 import { type Tag, tags } from "~/lib/tags"
+import {
+	type Paged,
+	type RawResult,
+	type Tile,
+	fromResult,
+	usePaged,
+} from "./episodes"
 
 /**
  * Browsing the NTS archive by mood and genre.
@@ -42,17 +48,6 @@ export type Taxonomy = {
 	error: boolean
 }
 
-export type ExploreShow = {
-	title: string
-	// Full nts.live URL, ready for the archive opener the app already has.
-	url: string
-	date: string
-	location: string
-	image: string
-	genres: Tag[]
-	moods: Tag[]
-}
-
 export type ExploreFilters = {
 	// One mood at most. Two moods is an AND, and since the moods are close to
 	// opposites in places it usually returns nothing at all: sedative plus
@@ -66,53 +61,7 @@ export type ExploreFilters = {
 	genres: string[]
 }
 
-export type ExploreState = {
-	shows: ExploreShow[]
-	total: number
-	loading: boolean
-	loadingMore: boolean
-	error: boolean
-	hasMore: boolean
-	loadMore: () => void
-}
-
 type RawTag = { id?: string; name?: string }
-
-type RawShow = {
-	title?: string
-	local_date?: string
-	location?: string
-	article?: { path?: string }
-	image?: Record<string, string>
-	genres?: RawTag[]
-	moods?: RawTag[]
-}
-
-function simplify(raw: RawShow): ExploreShow | null {
-	const path = raw.article?.path
-	// Anything that is not a show episode cannot be opened by the archive view,
-	// so it is dropped rather than rendered as a card that goes nowhere.
-	if (!path || !path.startsWith("/shows/")) {
-		return null
-	}
-
-	const image = raw.image ?? {}
-	return {
-		title: raw.title ?? "Untitled",
-		url: `https://www.nts.live${path}`,
-		// Already formatted by the API, e.g. "19 Aug 2026".
-		date: raw.local_date ?? "",
-		location: raw.location ?? "",
-		// Tiles are 200px square, so 300px on a 1.5x display. medium_large is
-		// 800x800 and 55KB each, and a grid holds twelve of them.
-		image: artwork(
-			image.medium_large ?? image.medium ?? image.large ?? image.small,
-			400,
-		),
-		genres: tags(raw.genres),
-		moods: tags(raw.moods),
-	}
-}
 
 /**
  * The mood and genre lists NTS itself offers.
@@ -215,105 +164,30 @@ function url(filters: ExploreFilters, offset: number): string {
  * The ordering is the API's own and was confirmed against the returned dates
  * rather than assumed, so nothing here sorts.
  */
-export function useExplore(filters: ExploreFilters, enabled: boolean): ExploreState {
-	const [shows, setShows] = useState<ExploreShow[]>([])
-	const [total, setTotal] = useState(0)
-	const [loading, setLoading] = useState(true)
-	const [loadingMore, setLoadingMore] = useState(false)
-	const [error, setError] = useState(false)
-
-	// Bumped on every request so a slow first page cannot overwrite a later one
-	// after the filters have moved on.
-	const request = useRef(0)
-	const offset = useRef(0)
-
-	// The filters arrive as a fresh object every render, so the hooks below watch
-	// these two primitives instead. Depending on the object would refetch on
-	// every render; depending on a derived key would make the dependency look
-	// decorative, since nothing in the body would read it.
+export function useExplore(filters: ExploreFilters, enabled: boolean): Paged {
+	// The filters arrive as a fresh object every render, so this watches these two
+	// instead. Depending on the object would ask again on every render.
 	const mood = filters.mood
 	const genreKey = filters.genres.join(",")
 
-	const fetchPage = useCallback(function (
-		active: ExploreFilters,
-		at: number,
-		append: boolean,
-	) {
-		request.current += 1
-		const id = request.current
-
-		if (append) {
-			setLoadingMore(true)
-		} else {
-			setLoading(true)
-		}
-		setError(false)
-
-		fetch(url(active, at))
-			.then((r) => r.json())
-			.then(function (data) {
-				if (id !== request.current) {
-					return
-				}
-				const page = (data?.results ?? [])
-					.map(simplify)
-					.filter((s: ExploreShow | null): s is ExploreShow => s !== null)
-
-				setShows((prev) => (append ? [...prev, ...page] : page))
-				setTotal(data?.metadata?.resultset?.count ?? 0)
-				offset.current = at + PAGE_SIZE
-				setLoading(false)
-				setLoadingMore(false)
-			})
-			.catch(function () {
-				if (id !== request.current) {
-					return
-				}
-				setError(true)
-				setLoading(false)
-				setLoadingMore(false)
-			})
-	}, [])
-
-	// Rebuilt from the primitives so the dependency list says exactly what makes
-	// this run again.
-	const active: ExploreFilters = useMemo(
-		function () {
-			return { mood, genres: genreKey ? genreKey.split(",") : [] }
+	const load = useCallback(
+		async function (offset: number, signal: AbortSignal) {
+			const genres = genreKey ? genreKey.split(",") : []
+			const response = await fetch(url({ mood, genres }, offset), { signal })
+			if (!response.ok) {
+				throw new Error(`NTS answered ${response.status}`)
+			}
+			const body = await response.json()
+			return {
+				tiles: ((body?.results ?? []) as RawResult[])
+					.map(fromResult)
+					.filter((t): t is Tile => t !== null),
+				total: body?.metadata?.resultset?.count ?? 0,
+			}
 		},
 		[mood, genreKey],
 	)
 
-	useEffect(
-		function () {
-			// Same reason as the taxonomy: nothing is requested until the view is
-			// actually opened.
-			if (!enabled) {
-				return
-			}
-			offset.current = 0
-			fetchPage(active, 0, false)
-		},
-		[active, enabled, fetchPage],
-	)
-
-	const loadMore = useCallback(
-		function () {
-			if (loading || loadingMore) {
-				return
-			}
-			fetchPage(active, offset.current, true)
-		},
-		[active, fetchPage, loading, loadingMore],
-	)
-
-	return {
-		shows,
-		total,
-		loading,
-		loadingMore,
-		error,
-		hasMore: shows.length > 0 && shows.length < total,
-		loadMore,
-	}
+	// Nothing is asked for until the page is actually opened.
+	return usePaged(enabled ? load : null)
 }

@@ -3,7 +3,11 @@ import { createElement } from "react"
 import { vi } from "vitest"
 
 import { App } from "~/client/app"
+import { forgetEverything } from "~/client/lib/episodes"
+import { LibraryProvider } from "~/client/lib/library"
 import { type Preferences, PreferencesProvider } from "~/client/lib/preferences"
+import type { Library } from "~/lib/library"
+import { defaults } from "~/lib/preferences"
 import {
 	LIVE_START,
 	fromMain,
@@ -12,15 +16,8 @@ import {
 	type recording,
 	resetWorld,
 	startClock,
+	world,
 } from "./fakes"
-
-const DEFAULTS: Preferences = {
-	volume: 0.8,
-	outputDevice: "",
-	following: [],
-	mixtapeFormat: "mp3",
-	liveDelivery: "hls",
-}
 
 /** Lets time pass, checking the whole way that only one thing is ever heard. */
 export async function wait(seconds: number) {
@@ -32,15 +29,26 @@ export async function wait(seconds: number) {
 	}
 }
 
-export async function openApp(preferences: Partial<Preferences> = {}) {
+export async function openApp(
+	preferences: Partial<Preferences> = {},
+	library: Partial<Library> = {},
+	replies: typeof world.replies = {},
+) {
 	vi.useFakeTimers({ now: LIVE_START })
 	resetWorld()
+	forgetEverything()
+	Object.assign(world.replies, replies)
 	startClock()
+	const withLibrary = createElement(LibraryProvider, {
+		library,
+		// biome-ignore lint/correctness/noChildrenProp: no JSX in this file
+		children: createElement(App),
+	})
 	render(
 		createElement(
 			PreferencesProvider,
 			// biome-ignore lint/correctness/noChildrenProp: no JSX in this file
-			{ preferences: { ...DEFAULTS, ...preferences }, children: createElement(App) },
+			{ preferences: { ...defaults, ...preferences }, children: withLibrary },
 		),
 	)
 	await wait(1)

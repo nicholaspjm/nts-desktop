@@ -1,13 +1,15 @@
 .toasts {
 	z-index: 1000;
 	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	padding: 4px;
+	/* Just above the player, clear of everything that can be pressed. */
+	right: 14px;
+	bottom: 76px;
+	max-width: calc(100vw - 28px);
+	pointer-events: none;
 	display: flex;
 	flex-direction: column;
 	gap: 3px;
+	align-items: flex-end;
 }
 
 .toast {
@@ -18,8 +20,8 @@
 	.inner {
 		background: var(--nts-hover-bg);
 		color: var(--nts-text-dim);
-		padding: 0.3rem 0.5rem;
-		border-radius: 6px;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--nts-line);
 		font-size: 0.85rem;
 		box-shadow: 0 5px 12px rgba(0, 0, 0, 0.5);
 		height: 1.5rem;

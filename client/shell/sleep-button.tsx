@@ -1,6 +1,7 @@
 import classnames from "classnames"
 import { useEffect, useRef, useState } from "react"
 import type { SleepTimer } from "../lib/controls"
+import { used } from "../lib/usage"
 import css from "../shell.module.css"
 
 const SLEEP_CHOICES = [15, 30, 60, 90]
@@ -85,6 +86,7 @@ export function SleepButton(props: { sleep: SleepTimer; playing: boolean }) {
 							role="menuitem"
 							className={css.menuItem}
 							onClick={() => {
+								used("sleep-timer")
 								sleep.set(m)
 								setOpen(false)
 							}}

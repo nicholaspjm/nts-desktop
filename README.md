@@ -19,7 +19,7 @@ Take the file for your machine from the
 | `NTS-Desktop-Mac-Apple-Silicon.dmg` | Macs with an M1, M2, M3 or M4 chip |
 | `NTS-Desktop-Mac-Intel.dmg` | Older Macs with an Intel chip |
 
-Not sure which Mac you have? Click the Apple menu, then **About This Mac**. If
+Macs need macOS 13 or newer. Not sure which Mac you have? Click the Apple menu, then **About This Mac**. If
 the Chip line says Apple M-anything, take the Apple Silicon one.
 
 ### Windows
@@ -37,6 +37,13 @@ anything else, with no warning and no Terminal.
 
 Versions before 0.7.1 were not notarised and needed a command run against them
 first. If you followed those instructions before, you can forget them.
+
+### Updates
+
+From 0.9.0 the app updates itself. A new version downloads in the background and
+goes in the next time you quit, so it never interrupts what is playing. You can
+turn that off in Settings. Coming from an older version, download it once more
+by hand.
 
 ### Building it yourself
 
@@ -58,7 +65,8 @@ npx pnpm@10 exec electron-builder build --mac --publish=never
 ```
 
 Each platform's installer has to be built on that platform. Pushing a `v*.*.*`
-tag builds both in CI and attaches them to the release.
+tag builds both in CI and attaches them to the release, along with the files
+installed copies update from.
 
 ### Signing, for whoever maintains this
 
@@ -122,8 +130,10 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
   it if it is a repeat
 - Archive search and playback, including pasting an `nts.live` show link
 - Show detail before you play, listening history, and Open on NTS
+- Every episode of a show on one page, similar episodes under each one, tags that
+  open Explore, and NTS's own picks and latest additions
 - Settings and Help at the foot of the sidebar
-- Media keys, a sleep timer that fades out, and output device selection, which
+- Media keys, which skip 30 seconds in a recording, a sleep timer that fades out, and output device selection, which
   reaches recorded shows as well as the live channels. Those play inside
   SoundCloud's or Mixcloud's own frame, which no page can route, so the main
   process does it instead. Chromium hides output device names from a frame that
@@ -134,7 +144,8 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
 - A mini player, the small window this project started as, from the button next
   to the menu or by pressing N
 - Keyboard throughout: space plays, 1 and 2 pick a channel, M mutes, F fills the
-  screen, Escape backs out, and + and - or the arrows set the volume
+  screen, S saves the moment, Escape backs out, and + and - or the arrows set the
+  volume
 - Chromecast, from its own button at the top of the window. The device fetches the
   stream itself rather than being fed audio from here, so nothing is re-encoded
   and playback carries on once the laptop is shut. Volume and mute are sent to
@@ -146,6 +157,17 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
   first time you open it, Windows will ask whether to allow the app through the
   firewall, because finding devices means listening on the local network. Say
   yes or no devices will appear
+
+**Your library**
+
+- Follow a show to be told when it comes on air, and to see its new episodes on
+  the front page
+- Save episodes, and line up recordings to play one after another
+- Recordings pick up where you left them
+- Moments: press S during anything good, and the show and time are kept so you
+  can find it again
+
+All of it is stored on your computer. There is no account and nothing is synced.
 
 **Stream diagnostics**
 
@@ -159,13 +181,30 @@ seconds, so a stutter has to last a long time to be audible. Both are the same
 
 - No OS title bar or menu strip, a full screen now playing view, and station
   switching from the bottom bar
-- Update checks, a crash log, and problem reporting
+- Automatic updates, a crash log, and problem reports with your version and system
+  already filled in
+- Can open when the computer starts, and play the last channel by itself
+- Opens at the size and place you left it
 - Notarised on macOS, so it opens with no warning. Installs per user on Windows,
   with no administrator password
 
 Live tracklists are an NTS Supporter feature, so the app does not include them.
 There is no equaliser: analysing audio in the browser requires the stream to be
 requested in a mode the redirect does not permit, which stops playback outright.
+
+## Usage data
+
+Two things, each with its own switch in Settings:
+
+- **Anonymous counts**, on unless you turn them off: that a copy of the app was
+  used that day, its version and system, and what went wrong if it crashed.
+  There is no ID of any kind.
+- **Which features you use, and when**, off unless you say yes. You are asked
+  once. Turning it off again deletes what was sent.
+
+It never sends what you play, save, follow or search for, and nothing about who
+or where you are. Every field is listed in
+[docs/usage-data.md](./docs/usage-data.md).
 
 ## How this app gets its data
 
@@ -185,6 +224,7 @@ serves them and stay theirs.
 | Infinite Mixtapes | `www.nts.live/api/v2/mixtapes` |
 | Archive search | `www.nts.live/api/v2/search` |
 | A single archive show | `www.nts.live/api/v2/shows/…` |
+| Similar episodes, picks and new additions | `www.nts.live/api/v2/shows/…/similar`, `www.nts.live/api/v2/collections/…` |
 | Audio | `stream-relay-geo.ntslive.net`, `stream-mixtape-geo.ntslive.net`, and the `radiomast.io` CDN they redirect to |
 
 ### Why there is no live track title from the stream

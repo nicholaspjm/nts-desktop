@@ -1,14 +1,55 @@
 import classnames from "classnames"
-import type { ExploreFilters, ExploreState, Taxonomy } from "../lib/explore"
+import { type Collection, type Paged, useCollection } from "../lib/episodes"
+import type { ExploreFilters, Taxonomy } from "../lib/explore"
 import css from "../shell.module.css"
-import { Tags } from "../shell/shared"
+import { EpisodeGrid, LoadMore, Tabs } from "../shell/tiles"
+
+export type ExploreTab = "browse" | Collection
+
+const TABS: { id: ExploreTab; label: string }[] = [
+	{ id: "browse", label: "Browse" },
+	{ id: "nts-picks", label: "NTS picks" },
+	{ id: "recently-added", label: "Recently added" },
+]
 
 type ExploreProps = {
 	taxonomy: Taxonomy
 	filters: ExploreFilters
 	onFilters: (filters: ExploreFilters) => void
-	state: ExploreState
+	state: Paged
+	tab: ExploreTab
+	onTab: (tab: ExploreTab) => void
 	onOpen: (url: string) => void
+}
+
+export function ExploreView(props: ExploreProps) {
+	const { tab, onTab, onOpen } = props
+	return (
+		<>
+			<h1 className={css.heading}>Explore</h1>
+			<Tabs label="Explore" tabs={TABS} current={tab} onTab={onTab} />
+			{tab === "browse" ? (
+				<Browse {...props} />
+			) : (
+				<CollectionView key={tab} name={tab} onOpen={onOpen} />
+			)}
+		</>
+	)
+}
+
+/** Episodes NTS has gathered itself. */
+function CollectionView(props: { name: Collection; onOpen: (url: string) => void }) {
+	const list = useCollection(props.name)
+	return (
+		<>
+			{list.loading ? <p className={css.empty}>Loading…</p> : null}
+			{list.error && list.tiles.length === 0 ? (
+				<p className={css.empty}>Could not load shows.</p>
+			) : null}
+			<EpisodeGrid episodes={list.tiles} onOpen={props.onOpen} />
+			<LoadMore list={list} />
+		</>
+	)
 }
 
 /**
@@ -23,7 +64,7 @@ type ExploreProps = {
  * A card opens the show through the same path the search results use, so
  * preview, playback and Open on NTS are the archive view's, not reimplemented.
  */
-export function ExploreView(props: ExploreProps) {
+function Browse(props: ExploreProps) {
 	const { taxonomy, filters, onFilters, state, onOpen } = props
 
 	function toggleMood(id: string) {
@@ -42,12 +83,17 @@ export function ExploreView(props: ExploreProps) {
 	// since all twenty expanded at once is 442 chips.
 	const expanded = taxonomy.genres.filter((g) => filters.genres.includes(g.id))
 
+	// A subgenre can be on without its genre, as after clicking a tag. It is shown
+	// by itself: opening the whole genre for it would bury the results.
+	const alone = taxonomy.genres
+		.filter((g) => !filters.genres.includes(g.id))
+		.flatMap((g) => g.subgenres)
+		.filter((sub) => filters.genres.includes(sub.id))
+
 	const chosen = filters.mood !== null || filters.genres.length > 0
 
 	return (
 		<>
-			<h1 className={css.heading}>Explore</h1>
-
 			{taxonomy.error ? (
 				<p className={css.empty}>Could not load the mood and genre lists.</p>
 			) : null}
@@ -95,6 +141,26 @@ export function ExploreView(props: ExploreProps) {
 				</div>
 			</div>
 
+			{alone.length > 0 ? (
+				<div className={css.filterGroup}>
+					<div className={css.filterLabel}>Chosen</div>
+					<div className={css.filterChips}>
+						{alone.map((sub) => (
+							<button
+								key={sub.id}
+								type="button"
+								className={classnames(css.filterChip, css.filterChipOn)}
+								aria-pressed={true}
+								title="Remove"
+								onClick={() => toggleGenre(sub.id)}
+							>
+								{sub.name}
+							</button>
+						))}
+					</div>
+				</div>
+			) : null}
+
 			{expanded.map(function (genre) {
 				return (
 					<div className={css.filterGroup} key={genre.id}>
@@ -139,57 +205,15 @@ export function ExploreView(props: ExploreProps) {
 				) : null}
 			</div>
 
-			{!state.loading && !state.error && state.shows.length === 0 ? (
+			{!state.loading && !state.error && state.tiles.length === 0 ? (
 				<p className={css.empty}>
 					Nothing carries all of those at once. Filters narrow rather than widen, so
 					try removing one.
 				</p>
 			) : null}
 
-			<div className={css.grid}>
-				{state.shows.map(function (show) {
-					return (
-						<button
-							key={show.url}
-							type="button"
-							className={css.tile}
-							onClick={() => onOpen(show.url)}
-						>
-							<div
-								className={css.tileArt}
-								style={
-									show.image ? { backgroundImage: `url(${show.image})` } : undefined
-								}
-							/>
-							<div className={css.tileBody}>
-								<h2 className={css.tileTitle}>{show.title}</h2>
-								<p className={css.tileSub}>
-									{[show.date, show.location].filter(Boolean).join(" · ")}
-								</p>
-								<Tags
-									genres={show.genres}
-									moods={show.moods}
-									maxGenres={3}
-									maxMoods={1}
-								/>
-							</div>
-						</button>
-					)
-				})}
-			</div>
-
-			{state.hasMore ? (
-				<div className={css.loadMoreRow}>
-					<button
-						type="button"
-						className={css.button}
-						onClick={state.loadMore}
-						disabled={state.loadingMore}
-					>
-						{state.loadingMore ? "Loading..." : "Load more"}
-					</button>
-				</div>
-			) : null}
+			<EpisodeGrid episodes={state.tiles} onOpen={onOpen} />
+			<LoadMore list={state} />
 		</>
 	)
 }
