@@ -85,7 +85,7 @@ signed-but-unnotarised app is indistinguishable from a notarised one inside the
 build, and only the second kind opens without a warning, so the build says which
 it produced rather than leaving it to be discovered on someone's machine.
 
-The certificate expires on 1 February 2027. Builds notarised before then keep
+The certificate expires on 23 January 2028. Builds notarised before then keep
 working afterwards, because the timestamp outlives the certificate, but new ones
 will need a fresh one.
 
