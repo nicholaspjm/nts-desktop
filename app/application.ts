@@ -343,13 +343,14 @@ export class NTSApplication {
 		)
 		app.on("before-quit", () => {
 			quitting = true
-			usage.close()
 		})
 		app.on("will-quit", () => {
 			// Leaves the device playing on purpose: it fetches the stream itself,
 			// so quitting the app is no reason to silence the speaker. Only the
 			// local resources are released.
 			this.castDiscovery.stop()
+			// After the window has gone, since it reports what was playing as it goes.
+			usage.close()
 		})
 		app.on("activate", () => this.open())
 

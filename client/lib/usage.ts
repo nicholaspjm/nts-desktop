@@ -80,14 +80,62 @@ export function useSettingsUsage(
 	)
 }
 
-/** How long each page was looked at. */
-export function useViewUsage(view: string): void {
+const TICK = 60_000
+
+/**
+ * Times something for as long as it goes on, leaving out time asleep.
+ *
+ * With `every`, long stretches are reported in pieces, so a crash loses only the
+ * last one. Quitting reports what there is.
+ */
+function useStretch(
+	what: string | null,
+	report: (what: string, seconds: number) => void,
+	every = Number.POSITIVE_INFINITY,
+): void {
+	const latest = useRef(report)
+	latest.current = report
+
 	useEffect(
 		function () {
-			const at = Date.now()
-			return () => track({ kind: "view", name: view, seconds: since(at) })
+			if (what === null) {
+				return
+			}
+			let total = 0
+			let at = Date.now()
+			function count() {
+				// A timer that comes back late was held up by the computer sleeping.
+				total += Math.min(Date.now() - at, TICK * 1.5)
+				at = Date.now()
+			}
+			function finish() {
+				count()
+				if (total >= 500) {
+					latest.current(what as string, Math.round(total / 1000))
+				}
+				total = 0
+			}
+			const timer = setInterval(function () {
+				count()
+				if (total >= every) {
+					finish()
+				}
+			}, TICK)
+			window.addEventListener("pagehide", finish)
+			return function () {
+				clearInterval(timer)
+				window.removeEventListener("pagehide", finish)
+				finish()
+			}
 		},
-		[view],
+		[what, every],
+	)
+}
+
+/** How long each page was looked at. Not while the window is hidden. */
+export function useViewUsage(view: string, shown: boolean): void {
+	useStretch(shown ? view : null, (name, seconds) =>
+		track({ kind: "view", name, seconds }),
 	)
 }
 
@@ -115,15 +163,13 @@ export function useListeningUsage(now: Listening): void {
 	const value = casting ? "cast" : "local"
 	const heard = what !== null && status === "playing"
 
-	useEffect(
-		function () {
-			if (!heard || !what) {
-				return
-			}
-			const at = Date.now()
-			return () => track({ kind: "listen", name: what, seconds: since(at), value })
+	useStretch(
+		heard ? `${what} ${value}` : null,
+		function (stretch, seconds) {
+			const [name, value] = stretch.split(" ")
+			track({ kind: "listen", name, seconds, value })
 		},
-		[heard, what, value],
+		10 * TICK,
 	)
 
 	// From being asked for to being heard. Only the first time for each thing, so

@@ -8,13 +8,18 @@ import { firsts, scrub, settingsOf, weekOf, whereFrom } from "~/lib/usage"
 
 const electron = vi.hoisted(() => ({ folder: "", fetch: (() => {}) as any }))
 vi.mock("electron", () => ({
-	app: { getPath: () => electron.folder, getVersion: () => "0.9.0" },
+	app: {
+		isPackaged: true,
+		getPath: () => electron.folder,
+		getVersion: () => "0.9.0",
+	},
 	net: { fetch: (...args: any[]) => electron.fetch(...args) },
 }))
 
 type Sent = { where: string; body: any }
 let sent: Sent[] = []
 let online = true
+let status = 200
 
 /** Starts the app's usage module from cold, as a fresh launch would. */
 async function launch(choices: { counts: boolean; detailed: boolean }) {
@@ -36,6 +41,7 @@ beforeEach(async () => {
 	electron.folder = await fs.mkdtemp(path.join(os.tmpdir(), "nts-usage-"))
 	sent = []
 	online = true
+	status = 200
 	electron.fetch = async (url: string, init: { body: string }) => {
 		if (!online) {
 			throw new Error("offline")
@@ -44,7 +50,7 @@ beforeEach(async () => {
 			where: url.replace("https://usage.test/v1", ""),
 			body: JSON.parse(init.body),
 		})
-		return { ok: true }
+		return { ok: status === 200, status }
 	}
 })
 
@@ -86,6 +92,19 @@ describe("anonymous counts", () => {
 			firstOfWeek: false,
 			firstOfMonth: false,
 		})
+	})
+
+	test("someone updating from an older version is not counted as new", async () => {
+		await fs.writeFile(path.join(electron.folder, "preferences.json"), "{}")
+		const usage = await launch({ counts: true, detailed: true })
+		await usage.active()
+		expect(to("/day")[0]).toMatchObject({ firstEver: false, firstOfWeek: true })
+		usage.record({ kind: "milestone", name: "first-play" })
+		await usage.flush()
+		await settle()
+		const kinds = to("/events").flatMap((b) => b.events.map((e: any) => e.kind))
+		expect(kinds).toContain("session")
+		expect(kinds).not.toContain("milestone")
 	})
 
 	test("a day missed while offline is not lost to the next try", async () => {
@@ -140,6 +159,32 @@ describe("detailed usage", () => {
 		await usage.flush()
 		const names = to("/events").flatMap((b) => b.events.map((e: any) => e.name))
 		expect(names).toEqual(["seek"])
+	})
+
+	test("is dropped if the server refuses it, and kept if the server is broken", async () => {
+		const usage = await launch({ counts: true, detailed: true })
+		await settle()
+		status = 500
+		usage.record({ kind: "use", name: "seek" })
+		await usage.flush()
+		sent = []
+		status = 400
+		await usage.flush()
+		expect(to("/events")).toHaveLength(1)
+		await usage.flush()
+		expect(to("/events")).toHaveLength(1)
+	})
+
+	test("is dropped once it is too old to be accepted", async () => {
+		const usage = await launch({ counts: true, detailed: true })
+		await settle()
+		online = false
+		usage.record({ kind: "use", name: "seek" })
+		online = true
+		sent = []
+		setDay("2027-03-01")
+		await usage.flush()
+		expect(sent).toEqual([])
 	})
 
 	test("survives a restart, with the same ID", async () => {

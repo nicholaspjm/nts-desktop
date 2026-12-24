@@ -832,6 +832,7 @@ export function NTS() {
 
 	useViewUsage(
 		isShowingHelp ? "help" : mini ? "mini-player" : viewName(page, exploreTab),
+		shown,
 	)
 	useListeningUsage({
 		what:

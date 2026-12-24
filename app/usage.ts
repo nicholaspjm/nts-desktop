@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { promises as fs, writeFileSync } from "node:fs"
+import { promises as fs, existsSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { net, app } from "electron"
@@ -23,7 +23,11 @@ import { serialise, writeJson } from "./atomic"
 
 // Empty until there is somewhere to send it, and while it is, nothing is
 // collected or stored at all.
-const SERVER = process.env.NTS_USAGE_SERVER ?? ""
+const ADDRESS = ""
+
+// Working on the app is not using it, so only installed copies report. The
+// variable is for trying this out against a server on this computer.
+const SERVER = process.env.NTS_USAGE_SERVER ?? (app.isPackaged ? ADDRESS : "")
 
 /** Whether to ask about any of this. Pointless while there is nowhere to send it. */
 export const available = SERVER !== ""
@@ -32,11 +36,16 @@ const FLUSH = 5 * 60 * 1000
 const BATCH = 200
 // Kept while offline. Past this the oldest go, so the file cannot grow forever.
 const KEEP = 1000
+// The server refuses anything older.
+const TOO_OLD = 30 * 24 * 60 * 60 * 1000
 const PROBLEMS_PER_RUN = 20
 
 type Waiting = UsageEvent & { time: string; hour: number; weekday: number }
 
 type State = {
+	// Installed before there was any usage data, so not a new copy. Otherwise
+	// everyone who updated would look like they had just arrived.
+	older: boolean
 	lastDay: string | null
 	lastVersion: string | null
 	install: string | null
@@ -49,6 +58,7 @@ type State = {
 }
 
 const blank = (): State => ({
+	older: false,
 	lastDay: null,
 	lastVersion: null,
 	install: null,
@@ -94,6 +104,7 @@ function machine() {
 	}
 }
 
+/** True once there is no reason to send it again, which includes being refused. */
 async function post(where: string, body: unknown): Promise<boolean> {
 	try {
 		const response = await net.fetch(`${SERVER}${where}`, {
@@ -103,7 +114,7 @@ async function post(where: string, body: unknown): Promise<boolean> {
 			signal: AbortSignal.timeout(15_000),
 			credentials: "omit",
 		})
-		return response.ok
+		return response.ok || response.status === 400 || response.status === 413
 	} catch {
 		return false
 	}
@@ -119,7 +130,10 @@ export async function start(choices: {
 	try {
 		state = { ...blank(), ...JSON.parse(await fs.readFile(filename, "utf-8")) }
 	} catch {
-		// Never run before.
+		// Nothing kept yet. Settings or a history mean the app has been here longer.
+		state.older = ["preferences.json", "history.json"].some((name) =>
+			existsSync(path.join(app.getPath("userData"), name)),
+		)
 	}
 	ready = true
 	counting = choices.counts
@@ -196,6 +210,7 @@ export async function active(): Promise<void> {
 		...machine(),
 		source: process.windowsStore ? "store" : "github",
 		...firsts(day, state.lastDay),
+		...(state.older ? { firstEver: false } : null),
 	})
 	sending = ""
 	if (sent) {
@@ -236,7 +251,8 @@ export function record(event: UsageEvent): void {
 	const next = { ...event }
 
 	if (next.kind === "milestone") {
-		if (state.milestones.includes(next.name)) {
+		// First steps only mean something for someone new.
+		if (state.older || state.milestones.includes(next.name)) {
 			return
 		}
 		state.milestones.push(next.name)
@@ -280,6 +296,8 @@ export async function flush(): Promise<void> {
 			state.forget = null
 			await save()
 		}
+		const oldest = Date.now() - TOO_OLD
+		state.waiting = state.waiting.filter((e) => Date.parse(e.time) > oldest)
 		while (detailed && state.install && state.waiting.length > 0) {
 			const batch = state.waiting.slice(0, BATCH)
 			const { install } = state

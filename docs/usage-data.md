@@ -20,7 +20,7 @@ two reports from the same computer cannot be linked.
 | `arch` | `x64`, `arm64` | |
 | `system` | `11`, `15.2` | Major system version |
 | `source` | `github`, `store` | Where this copy was installed from |
-| `firstEver` | `true` | First report since installing |
+| `firstEver` | `true` | First report since installing. Never true for a copy that was installed before 0.9.0 |
 | `firstOfWeek` | `false` | First report this ISO week |
 | `firstOfMonth` | `false` | First report this month |
 
@@ -85,6 +85,11 @@ Features: `play-live`, `play-mixtape`, `play-recording`, `seek`, `skip`,
 `moment-save`, `moment-open`, `similar`, `show-page`, `collection`, `queue-add`,
 `queue-play`, `open-at-login`, `shortcut`, `media-key`,
 `tray`, `report-bug`, `history-clear`, `update-install`.
+
+`time`, `hour` and `weekday` are when something ended, for anything with a length.
+Listening is reported every ten minutes while it lasts, and time the computer
+spends asleep is left out. Milestones are only sent by copies first installed at
+0.9.0 or later. Copies run from the source code send nothing.
 
 A computer counts as active on a day if its window was opened or something was
 played. Sitting in the tray with nothing playing does not count.
