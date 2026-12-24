@@ -5,9 +5,8 @@ and run on Windows.
 
 ## Build and run
 
-Requires Node 20+. `make` is *not* needed: `scripts/build.mjs` replaces the
-Makefile targets (`index`, `preload`, `client`, `packages`), which were hardcoded
-to macOS.
+Requires Node 22.12 or newer. `scripts/build.mjs` replaces upstream's Makefile,
+which was hardcoded to macOS.
 
 ```
 npx pnpm@10 install

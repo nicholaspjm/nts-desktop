@@ -40,8 +40,8 @@ first. If you followed those instructions before, you can forget them.
 
 ### Building it yourself
 
-Requires [Node](https://nodejs.org/) 20 or newer. `make` is not needed, and a
-plain clone needs nothing but git.
+Requires [Node](https://nodejs.org/) 22.12 or newer. A plain
+clone needs nothing but git.
 
 ```
 git clone https://github.com/nicholaspjm/nts-desktop.git
