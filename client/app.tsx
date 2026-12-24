@@ -10,7 +10,7 @@ import {
 
 import "./global.css"
 
-import { placeIn } from "~/lib/library"
+import { isQueued, placeIn } from "~/lib/library"
 import { hlsStreams, streams } from "~/lib/stream"
 import type { Tag } from "~/lib/tags"
 
@@ -178,9 +178,15 @@ export function NTS() {
 			if (from === undefined && !loaded && place > 0) {
 				used("resume")
 			}
+			// Playing it now is the turn it was waiting for.
+			updateLibrary((lib) =>
+				isQueued(lib, show.url)
+					? { ...lib, queue: lib.queue.filter((e) => e.url !== show.url) }
+					: lib,
+			)
 			playRecording(show, from ?? (loaded ? undefined : place || undefined))
 		},
-		[playRecording, recorded],
+		[playRecording, recorded, updateLibrary],
 	)
 
 	const queue = useQueue(

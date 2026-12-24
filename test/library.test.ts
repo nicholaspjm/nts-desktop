@@ -171,6 +171,15 @@ describe("up next", () => {
 		hearing("third-show")
 	})
 
+	test("playing one by hand takes it off the list", async () => {
+		await openApp({}, { queue }, knows(SECOND, THIRD))
+		await openShow(THIRD)
+		await pressIn("Play")
+		await wait(2)
+		expect(saved().queue).toHaveLength(1)
+		expect(saved().queue[0].title).toBe("Second Show")
+	})
+
 	test("being offline leaves the list alone", async () => {
 		await openApp({}, { queue })
 		await press("Play the next in the queue")

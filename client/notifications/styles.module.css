@@ -3,7 +3,7 @@
 	position: fixed;
 	/* Just above the player, clear of everything that can be pressed. */
 	right: 14px;
-	bottom: 76px;
+	bottom: 86px;
 	max-width: calc(100vw - 28px);
 	pointer-events: none;
 	display: flex;

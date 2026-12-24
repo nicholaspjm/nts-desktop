@@ -8,6 +8,8 @@ uninterrupted background listening on Windows and macOS.
 Not affiliated with, endorsed by, or supported by NTS. Please do not report bugs
 in this app to them.
 
+<img src="./docs/screenshot.png" alt="The Live page, with both channels and the player along the bottom" />
+
 ## Download
 
 Take the file for your machine from the

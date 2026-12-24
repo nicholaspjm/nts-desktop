@@ -2066,3 +2066,22 @@
 .filterChipSub.filterChipOn {
 	color: var(--nts-text);
 }
+
+/* As a button the title sizes to its text, and would run under what follows. */
+.barTitleLink {
+	max-width: 100%;
+}
+
+@media (max-width: 1000px) {
+	.scrubRange {
+		width: 100px;
+	}
+
+	.volume {
+		width: 64px;
+	}
+
+	.transportRange {
+		min-width: 80px;
+	}
+}
