@@ -1,0 +1,95 @@
+name: Store versions
+
+# Builds the Microsoft Store and Mac App Store versions, opens each one and uses
+# it. Nothing is sent to either store. The Mac one is signed for this machine
+# only, with the same sandbox the App Store insists on.
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - store-version
+
+env:
+  STORE: "1"
+
+jobs:
+  try:
+    name: Try on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Read .tool-versions
+        id: versions
+        uses: marocchino/tool-versions-action@v1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ steps.versions.outputs.pnpm }}
+
+      - name: Set up node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.versions.outputs.nodejs }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: node scripts/build.mjs
+
+      - name: Package for Microsoft
+        if: runner.os == 'Windows'
+        run: pnpm exec electron-builder build --win appx --config electron-builder.store.yml --publish=never
+
+      - name: Package for the App Store, unsigned
+        if: runner.os == 'macOS'
+        run: pnpm exec electron-builder build --mac mas --arm64 --config electron-builder.store.yml -c.mac.identity=null --publish=never
+
+      - name: Put it in the sandbox
+        if: runner.os == 'macOS'
+        run: |
+          app="$(find bundle/store -maxdepth 2 -name '*.app' | head -1)"
+          echo "APP=$app" >> "$GITHUB_ENV"
+          find "$app/Contents/Frameworks" \( -name '*.dylib' -o -name '*.framework' \) -prune -print0 |
+            xargs -0 -n1 codesign --force --sign -
+          find "$app/Contents/Frameworks" -maxdepth 1 -name '*.app' -print0 |
+            xargs -0 -n1 codesign --force --sign - --entitlements build/entitlements.mas.inherit.plist
+          if [ -d "$app/Contents/Library/LoginItems" ]; then
+            find "$app/Contents/Library/LoginItems" -name '*.app' -print0 |
+              xargs -0 -n1 codesign --force --sign - --entitlements build/entitlements.mas.inherit.plist
+          fi
+          codesign --force --sign - --entitlements build/entitlements.mas.plist "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d --entitlements - "$app"
+
+      - name: Try it on Windows
+        if: runner.os == 'Windows'
+        run: node scripts/try-app.mjs "bundle/store/win-unpacked/Slow Dial.exe" pictures
+
+      - name: Try it on the Mac
+        if: runner.os == 'macOS'
+        run: node scripts/try-app.mjs "$APP/Contents/MacOS/Slow Dial" pictures
+
+      - name: What the sandbox refused
+        if: always() && runner.os == 'macOS'
+        run: |
+          log show --last 6m --style compact --predicate 'eventMessage CONTAINS "deny(1)" AND eventMessage CONTAINS "Slow Dial"' |
+            grep -oE 'deny\(1\) .*' | sort | uniq -c | sort -rn | head -40
+          ls "$HOME/Library/Containers" | grep -i slow || true
+          ls -t "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | head -5
+
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures
+          if-no-files-found: ignore

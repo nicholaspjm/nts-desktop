@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url"
 
 import esbuild from "esbuild"
 
+import { forStores, standIn } from "./store.mjs"
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const dist = path.join(root, "dist")
 
@@ -21,6 +23,17 @@ await esbuild.build({
 	platform: "node",
 	external: ["electron"],
 	loader: { ".png": "file" },
+	define: { __STORE__: String(forStores) },
+	plugins: [
+		{
+			name: "store-pictures",
+			setup(build) {
+				build.onResolve({ filter: /\.png$/ }, (args) => ({
+					path: standIn(path.resolve(args.resolveDir, args.path)),
+				}))
+			},
+		},
+	],
 	outfile: path.join(dist, "index.cjs"),
 })
 
@@ -53,7 +66,7 @@ console.log("Writing dist/package.json...")
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
 // app.getName() reads this, and it ends up on the window, the menu and the
 // userData path.
-pkg.productName = "NTS Desktop"
+pkg.productName = forStores ? "Slow Dial" : "NTS Desktop"
 pkg.dependencies = undefined
 pkg.devDependencies = undefined
 pkg.pnpm = undefined

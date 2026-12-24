@@ -42,6 +42,7 @@ import * as updates from "./updates"
 import * as usage from "./usage"
 import * as windowState from "./window-state"
 
+import { APP_NAME } from "~/lib/brand"
 import appIcon from "../logos/logo.png"
 import menubarOne from "../logos/menu-one.png"
 import menubarTwo from "../logos/menu-two.png"
@@ -703,7 +704,7 @@ export class NTSApplication {
 
 	async openFile(filename: string) {
 		if (!filename.endsWith(".webloc")) {
-			this.evts.emit("error", "NTS Desktop can only open .webloc files")
+			this.evts.emit("error", `${APP_NAME} can only open .webloc files`)
 			return
 		}
 
@@ -839,7 +840,7 @@ function reportURL(): string {
 		"",
 		"",
 		"---",
-		`NTS Desktop ${app.getVersion()}, ${system} ${process.getSystemVersion()} (${process.arch})`,
+		`${APP_NAME} ${app.getVersion()}, ${system} ${process.getSystemVersion()} (${process.arch})`,
 	].join("\n")
 	const url = new URL("https://github.com/nicholaspjm/nts-desktop/issues/new")
 	url.searchParams.set("body", body)
@@ -896,7 +897,7 @@ function makeWindow(): BrowserWindow {
 			: { frame: false }),
 		resizable: true,
 		backgroundColor: "#111111",
-		title: "NTS Desktop",
+		title: APP_NAME,
 		icon: nativeImage.createFromPath(path.resolve(__dirname, appIcon)),
 		paintWhenInitiallyHidden: true,
 		webPreferences: {
@@ -962,7 +963,7 @@ function makeTray(): Tray {
 	const icon = makeIcon(menubar)
 	const tray = new Tray(icon)
 	tray.setIgnoreDoubleClickEvents(true)
-	tray.setToolTip("NTS Desktop")
+	tray.setToolTip(APP_NAME)
 	return tray
 }
 
@@ -975,11 +976,11 @@ async function makeMenu(
 	return Menu.buildFromTemplate([
 		...playback,
 		{
-			label: "About NTS Desktop",
+			label: `About ${APP_NAME}`,
 			click: () => application.openAbout(),
 		},
 		{
-			label: "Show NTS Desktop",
+			label: `Show ${APP_NAME}`,
 			click: () => application.open(),
 		},
 		{ type: "separator" },
@@ -1019,9 +1020,9 @@ async function makeMenu(
 		},
 		{ type: "separator" },
 		{
-			label: "Reload NTS Desktop",
+			label: `Reload ${APP_NAME}`,
 			click: () => application.reload(),
 		},
-		{ label: "Quit NTS Desktop", role: "quit" },
+		{ label: `Quit ${APP_NAME}`, role: "quit" },
 	])
 }

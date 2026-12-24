@@ -1,6 +1,6 @@
 import classnames from "classnames"
 
-import { Logo } from "./logo"
+import logo from "../logos/splash.svg"
 import css from "./splash.module.css"
 
 type Props = {
@@ -12,7 +12,7 @@ export function Splash(props: Props) {
 
 	return (
 		<div className={classnames(css.splash, hide && css.hide)}>
-			<Logo className={css.logo} />
+			<img className={css.logo} src={logo} alt="" />
 		</div>
 	)
 }

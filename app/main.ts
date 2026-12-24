@@ -1,5 +1,6 @@
 import { app } from "electron"
 
+import { APP_NAME } from "~/lib/brand"
 import { NTSApplication } from "./application"
 import * as diagnostics from "./diagnostics"
 import * as usage from "./usage"
@@ -20,7 +21,7 @@ async function main() {
 	// Without these the OS labels the app "Electron": app.getName() drives the
 	// userData folder and menu, and Windows uses the AppUserModelId for the name
 	// and icon shown on notifications and in the taskbar grouping.
-	app.setName("NTS Desktop")
+	app.setName(APP_NAME)
 	if (process.platform === "win32") {
 		// Windows caches a taskbar icon against this id, not against the window or
 		// the executable. A build running from source is a different executable
@@ -45,7 +46,7 @@ async function main() {
 	// a blank window if it isn't up. Serve the built client unless we're
 	// explicitly developing.
 	const production = __dirname.endsWith(".asar") || process.env.NTS_DEV !== "1"
-	console.log(`Starting NTS Desktop... (production=${production})`)
+	console.log(`Starting ${APP_NAME}... (production=${production})`)
 
 	// The window hides rather than closing, so opening the app again usually means
 	// "show it to me". A second copy would also fight this one over the settings.

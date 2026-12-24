@@ -28,18 +28,18 @@
 }
 
 @font-face {
-	font-family: "UniversCondensed";
-	src: url("../font/UniversCondensed.woff2") format("woff2");
+	font-family: "App";
+	src: url("../font/regular.woff2") format("woff2");
 }
 
 @font-face {
-	font-family: "UniversCondensed";
-	src: url("../font/UniversCondensed.bold.woff2") format("woff2");
+	font-family: "App";
+	src: url("../font/bold.woff2") format("woff2");
 	font-weight: bold;
 }
 
 body {
-	font-family: "UniversCondensed", Arial;
+	font-family: "App", Arial;
 	background: var(--nts-black);
 	color: var(--nts-text);
 	padding: 0;

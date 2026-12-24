@@ -1,4 +1,5 @@
 import classnames from "classnames"
+import { APP_NAME } from "~/lib/brand"
 import type { UpdateState } from "../lib/controls"
 import type { AudioOutput } from "../lib/outputs"
 import type { Preferences } from "../lib/preferences"
@@ -200,8 +201,9 @@ export function SettingsView(props: SettingsProps) {
 			<section className={css.setting}>
 				<h2 className={css.settingName}>About</h2>
 				<p className={css.settingHint}>
-					NTS Desktop{update ? ` ${update.current}` : ""}. An unofficial player, not
-					made or supported by NTS.
+					{APP_NAME}
+					{update ? ` ${update.current}` : ""}. An unofficial player, not made or
+					supported by NTS.
 				</p>
 				<Switch
 					label="Install updates automatically"

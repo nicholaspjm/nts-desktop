@@ -1,4 +1,5 @@
 import classnames from "classnames"
+import { SHORT_NAME } from "~/lib/brand"
 import logo from "../../logos/nts.svg"
 import type { Page, Section } from "../lib/pages"
 import css from "../shell.module.css"
@@ -31,7 +32,7 @@ export function Nav(props: NavProps) {
 	return (
 		<nav className={css.nav}>
 			<div className={css.brand}>
-				<img className={css.brandLogo} src={logo} alt="NTS" />
+				<img className={css.brandLogo} src={logo} alt={SHORT_NAME} />
 			</div>
 			{items.map(function (item) {
 				return (

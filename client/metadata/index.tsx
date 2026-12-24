@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 
 import type { NowPlaying } from "~/client/lib/now-playing"
+import { SHORT_NAME } from "~/lib/brand"
 import { artwork } from "~/lib/media"
 
 /**
@@ -15,7 +16,7 @@ export function useMetadata(station: string | null, now: NowPlaying) {
 	useEffect(
 		function () {
 			if (!station) {
-				document.title = "NTS"
+				document.title = SHORT_NAME
 				navigator.mediaSession.metadata = null
 				return
 			}
